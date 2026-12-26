@@ -27,6 +27,7 @@
   button.pdf{background:#dc2626}
   button.start{background:#16a34a}
   button.load{background:#0284c7}
+  button.noload{background:#d97706}
   button.end{background:#dc2626}
   button.cancel{background:#64748b}
   table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:12px}
@@ -49,6 +50,7 @@
   .badge.acting{background:#fef3c7;color:#92400e}
   .badge.ongoing{background:#fef3c7;color:#92400e}
   .badge.loaded{background:#e0f2fe;color:#075985}
+  .badge.no_load{background:#ffedd5;color:#9a3412}
   .badge.completed{background:#dcfce7;color:#166534}
   .badge.cancelled{background:#fee2e2;color:#991b1b}
   .badge.admin{background:#e0e7ff;color:#3730a3}
@@ -65,14 +67,17 @@
   .role-note{font-size:.8rem;color:#64748b;margin-left:8px}
   .ongoing-card{border:2px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
   .ongoing-card.loaded-card{border-color:#0284c7;background:#f0f9ff}
+  .ongoing-card.noload-card{border-color:#d97706;background:#fff7ed}
   .ongoing-card b{color:#92400e}
   .ongoing-card.loaded-card b{color:#075985}
+  .ongoing-card.noload-card b{color:#9a3412}
   .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}
   .modal{background:#fff;border-radius:10px;padding:20px;max-width:820px;width:100%;max-height:92vh;overflow-y:auto}
-  .step-header{display:flex;gap:8px;margin-bottom:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px}
+  .step-header{display:flex;gap:8px;margin-bottom:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;flex-wrap:wrap}
   .step-pill{padding:4px 10px;border-radius:999px;font-size:.75rem;font-weight:700;background:#e2e8f0;color:#475569}
   .step-pill.active{background:#2563eb;color:#fff}
   .step-pill.done{background:#dcfce7;color:#166534}
+  .step-pill.noload{background:#d97706;color:#fff}
   .step-section{display:none}
   .step-section.active{display:block}
 </style>
@@ -123,6 +128,7 @@
   <div class="stats">
     <div class="stat"><b id="statTrips">0</b><span>Trips</span></div>
     <div class="stat"><b id="statOngoing">0</b><span>Ongoing / Loaded</span></div>
+    <div class="stat"><b id="statNoLoad">0</b><span>No Load (Empty)</span></div>
     <div class="stat"><b id="statCompleted">0</b><span>Completed</span></div>
     <div class="stat"><b id="statCancelled">0</b><span>Cancelled</span></div>
     <div class="stat"><b id="statVehicles">0</b><span>Vehicles</span></div>
@@ -147,7 +153,7 @@
 <div class="panel active" id="panel-live">
   <div class="card" id="startTripCard">
     <h3>🟢 Start New Trip</h3>
-    <p class="hint">Vehicle, Driver, Date, Start Odo, Start Location, Company Name తప్పనిసరి. ఒక వెహికల్‌కి Ongoing/Loaded ట్రిప్ ఉంటే మళ్ళీ స్టార్ట్ చేయలేరు.</p>
+    <p class="hint">Vehicle, Driver, Date, Start Odo, Start Location, Company Name తప్పనిసరి. ఒక వెహికల్‌కి Active ట్రిప్ ఉంటే మళ్ళీ స్టార్ట్ చేయలేరు.</p>
     <div class="grid4">
       <div><label>Vehicle *</label><select id="stVehicle"></select></div>
       <div><label>Driver *</label><select id="stDriver"></select></div>
@@ -170,8 +176,8 @@
     <h3>⏳ Active / Ongoing Vehicles (<span id="ongoingCount">0</span>)</h3>
     <p class="hint">
       <b>Step 1 (Company Loading):</b> Company reached / loaded / out times నింపండి.<br>
-      <b>Step 2 (Destination & End):</b> Destination reached, unloading, close odo నింపి Trip End చేయండి.<br>
-      లేదా ట్రిప్ రద్దు కావాలంటే <b>Cancel Trip</b> నొక్కండి.
+      <b>No Load (Empty Return):</b> కస్టమర్ లోడ్ ఇవ్వకపోతే <b>🚫 No Load</b> నొక్కి ఖాళీగా తిరిగి వచ్చిన సమయం నింపండి.<br>
+      <b>Step 2 (Destination & End):</b> Destination reached, unloading, close odo నింపి Trip End చేయండి.
     </p>
     <div id="ongoingList"></div>
   </div>
@@ -205,6 +211,7 @@
           <option value="">All</option>
           <option value="ongoing">Ongoing (Start)</option>
           <option value="loaded">Loaded (In Transit)</option>
+          <option value="no_load">No Load (Empty)</option>
           <option value="completed">Completed</option>
           <option value="cancelled">Cancelled</option>
         </select>
@@ -215,11 +222,11 @@
     <div style="overflow-x:auto">
       <table>
         <thead><tr>
-          <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th>
+          <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th><th>Load Type</th>
           <th>Start Loc</th><th>Start Time</th><th>Odo Start</th>
           <th>Company</th><th>Reached</th><th>Loaded</th><th>Out</th>
-          <th>Dest</th><th>Unload</th><th>Odo End</th><th>Dist (km)</th><th>Duration (hrs)</th>
-          <th id="thActions">Actions</th>
+          <th>Dest / Empty From</th><th>Unload / Return</th><th>Odo End</th>
+          <th>Dist (km)</th><th>Duration (hrs)</th><th id="thActions">Actions</th>
         </tr></thead>
         <tbody id="tripTable"></tbody>
       </table>
@@ -275,12 +282,12 @@
 <div class="panel" id="panel-reports">
   <div class="card">
     <h3>📊 Vehicle-wise Report</h3>
-    <table><thead><tr><th>Vehicle</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
+    <table><thead><tr><th>Vehicle</th><th>Total Trips</th><th>Ongoing</th><th>No Load</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
       <tbody id="reportVehicle"></tbody></table>
   </div>
   <div class="card">
     <h3>👤 Driver-wise Report</h3>
-    <table><thead><tr><th>Driver</th><th>Type</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
+    <table><thead><tr><th>Driver</th><th>Type</th><th>Total Trips</th><th>Ongoing</th><th>No Load</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
       <tbody id="reportDriver"></tbody></table>
   </div>
 </div>
@@ -297,7 +304,7 @@
   <div class="card" id="importCard">
     <h3>📤 Import Trips from CSV</h3>
     <p class="hint">CSV columns (header row):<br>
-      <code>vehicle_no,trip_date,trip_start,trip_end,driver_name,company_location,company_reached_location,company_loaded_time,company_out_time,destination_reached_place,unloading_time,trip_status,notes,odometer_start,odometer_end</code>
+      <code>vehicle_no,trip_date,trip_start,trip_end,driver_name,company_location,company_reached_location,company_loaded_time,company_out_time,destination_reached_place,unloading_time,trip_status,notes,odometer_start,odometer_end,no_load</code>
     </p>
     <input type="file" id="csvFile" accept=".csv" style="margin-top:10px">
     <button onclick="importCSV()">Import CSV</button>
@@ -332,16 +339,16 @@
 
 </div><!-- /appScreen -->
 
-<!-- ========== SPLIT TWO-STEP TRIP MODAL ========== -->
+<!-- ========== SPLIT TRIP MODAL ========== -->
 <div id="tripModal" class="modal-overlay" style="display:none">
   <div class="modal">
     <h3 id="modalTitle">⏹ Manage Trip</h3>
     <p class="hint" id="modalInfo"></p>
     <input type="hidden" id="modalTripId">
 
-    <!-- Step Pills -->
     <div class="step-header">
       <span class="step-pill" id="pillStep1">1. Company Loading</span>
+      <span class="step-pill" id="pillStepNoLoad">🚫 No Load (Empty)</span>
       <span class="step-pill" id="pillStep2">2. Destination & End Trip</span>
     </div>
 
@@ -358,26 +365,69 @@
       </div>
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="load" onclick="saveStep1Loading()">💾 Save Loading & Go to Destination →</button>
+        <button class="noload" onclick="goToStep(3)">🚫 No Load (Customer did not give load)</button>
         <button class="cancel" onclick="cancelTripFromModal()">❌ Cancel Trip</button>
         <button class="sec" onclick="closeTripModal()">Close</button>
       </div>
       <div id="s1Msg" class="hint"></div>
     </div>
 
-    <!-- ========== STEP 2: DESTINATION & END TRIP ========== -->
-    <div id="step2Section" class="step-section">
+    <!-- ========== STEP 3: NO LOAD (EMPTY RETURN) ========== -->
+    <div id="step3Section" class="step-section">
+      <p class="hint" style="margin-bottom:10px;color:#9a3412">
+        <b>No Load / Empty Return:</b> కస్టమర్ లోడ్ ఇవ్వలేదు. వెహికల్ ఖాళీగా వేర్‌హౌస్ / స్పీడెల్ WH కి తిరిగి వచ్చిన వివరాలు నింపండి.
+      </p>
       <div class="grid3">
-        <div><label>Destination Reached Place *</label><input id="s2DestPlace" placeholder="Unloading point / Destination"></div>
-        <div><label>Destination Reached Date *</label><input id="s2DestDate" type="date"></div>
-        <div><label>Destination Reached Time *</label><input id="s2DestTime" type="time"></div>
+        <div><label>Company Reached Location</label><input id="s3ReachedLoc" placeholder="Where vehicle went (Customer)"></div>
+        <div><label>Company Reached Date</label><input id="s3ReachedDate" type="date"></div>
+        <div><label>Company Reached Time</label><input id="s3ReachedTime" type="time"></div>
       </div>
       <div class="grid3">
-        <div><label>Unloading Date *</label><input id="s2UnloadDate" type="date"></div>
-        <div><label>Unloading Time *</label><input id="s2UnloadTime" type="time"></div>
-        <div><label>Close Odometer (km) *</label><input id="s2OdoEnd" type="number" step="0.1"></div>
+        <div><label>Empty Out Time (From Company) *</label><input id="s3OutTime" type="time"></div>
+        <div><label>Empty Start Location *</label><input id="s3EmptyFrom" placeholder="Left empty from customer"></div>
+        <div><label>Empty Return Time (At WH) *</label><input id="s3EmptyReturn" type="time"></div>
       </div>
       <div class="grid">
-        <div><label>End Location *</label><input id="s2EndLoc" placeholder="Trip end location"></div>
+        <div><label>No Load Reason / Notes *</label><input id="s3Reason" placeholder="e.g. No load given by customer, returned empty to SPEEDEL WH"></div>
+        <div><label>Company Loaded Time (if any)</label><input id="s3LoadedTime" type="time" disabled placeholder="N/A"></div>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="noload" onclick="saveStepNoLoad()">💾 Save No Load & Go to Empty Return End →</button>
+        <button class="sec" onclick="goToStep(1)">← Back to Loading</button>
+        <button class="cancel" onclick="cancelTripFromModal()">❌ Cancel Trip</button>
+        <button class="sec" onclick="closeTripModal()">Close</button>
+      </div>
+      <div id="s3Msg" class="hint"></div>
+    </div>
+
+    <!-- ========== STEP 2: DESTINATION / EMPTY RETURN & END TRIP ========== -->
+    <div id="step2Section" class="step-section">
+      <div id="step2LoadedFields">
+        <div class="grid3">
+          <div><label>Destination Reached Place *</label><input id="s2DestPlace" placeholder="Unloading point / Destination"></div>
+          <div><label>Destination Reached Date *</label><input id="s2DestDate" type="date"></div>
+          <div><label>Destination Reached Time *</label><input id="s2DestTime" type="time"></div>
+        </div>
+        <div class="grid3">
+          <div><label>Unloading Date *</label><input id="s2UnloadDate" type="date"></div>
+          <div><label>Unloading Time *</label><input id="s2UnloadTime" type="time"></div>
+          <div><label>Close Odometer (km) *</label><input id="s2OdoEnd" type="number" step="0.1"></div>
+        </div>
+      </div>
+
+      <div id="step2EmptyFields" style="display:none">
+        <p class="hint" style="color:#9a3412;margin-bottom:8px"><b>No Load / Empty Return — Final Close:</b></p>
+        <div class="grid3">
+          <div><label>Warehouse / Return Reached Date *</label><input id="s2ReturnDate" type="date"></div>
+          <div><label>Warehouse Reached Time *</label><input id="s2ReturnTime" type="time"></div>
+          <div><label>Close Odometer (km) *</label><input id="s2OdoEndEmpty" type="number" step="0.1"></div>
+        </div>
+        <div class="grid">
+          <div><label>Empty End Location (Warehouse) *</label><input id="s2EmptyEndLoc" value="SPEEDEL WH" placeholder="Warehouse / Speedel WH"></div>
+        </div>
+      </div>
+
+      <div class="grid">
         <div><label>Notes</label><input id="s2Notes" placeholder="Optional"></div>
       </div>
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -554,7 +604,7 @@ function populateVehicleDropdowns(){
 function refreshOngoingDropdown(){
   const activeVehicleIds = new Set(
     trips
-      .filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded")
+      .filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded" || t.trip_status === "no_load")
       .map(t => String(t.vehicle_id))
   );
   const sel = document.getElementById("stVehicle");
@@ -725,10 +775,10 @@ async function startTrip(){
 
   const existing = trips.find(t =>
     String(t.vehicle_id) === String(vehicle_id) &&
-    (t.trip_status === "ongoing" || t.trip_status === "loaded")
+    (t.trip_status === "ongoing" || t.trip_status === "loaded" || t.trip_status === "no_load")
   );
   if (existing){
-    alert("🚫 This vehicle already has an ongoing/loaded trip. Please close or cancel it first.");
+    alert("🚫 This vehicle already has an active trip. Please close or cancel it first.");
     await loadTrips();
     return;
   }
@@ -741,7 +791,8 @@ async function startTrip(){
     company_location,
     trip_status: "ongoing",
     trip_end: "",
-    notes: ""
+    notes: "",
+    no_load: false
   };
 
   const { error } = await db.from("trips").insert(payload);
@@ -766,7 +817,7 @@ async function startTrip(){
 
 /* ================= ONGOING LIST ================= */
 function renderOngoing(){
-  const active = trips.filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded");
+  const active = trips.filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded" || t.trip_status === "no_load");
   document.getElementById("ongoingCount").textContent = active.length;
   const el = document.getElementById("ongoingList");
   if (active.length === 0){
@@ -777,19 +828,24 @@ function renderOngoing(){
     const v = vehicles.find(x => x.id === t.vehicle_id);
     const d = drivers.find(x => x.id === t.driver_id);
     const isLoaded = t.trip_status === "loaded";
-    return `<div class="ongoing-card ${isLoaded ? "loaded-card" : ""}">
+    const isNoLoad = t.trip_status === "no_load";
+
+    return `<div class="ongoing-card ${isLoaded ? "loaded-card" : ""} ${isNoLoad ? "noload-card" : ""}">
       <div>
         <b>${v ? v.vehicle_no : "(deleted)"}</b> — ${d ? d.driver_name : "No driver"} 
         <span class="badge ${t.trip_status}">${t.trip_status}</span><br>
         <span style="font-size:.8rem;color:#555">
           Date: ${t.trip_date} ${t.start_time || ""} | Start: ${t.trip_start} | Odo: ${t.odometer_start || ""} | Company: ${t.company_location || ""}
           ${isLoaded ? `<br>Loaded: ${t.company_loaded_time || ""} | Out: ${t.company_out_time || ""} | Reached: ${t.company_reached_location || ""}` : ""}
+          ${isNoLoad ? `<br>🚫 No Load | Empty From: ${t.empty_from_location || ""} | Out: ${t.empty_out_time || ""} | Reason: ${t.no_load_reason || ""}` : ""}
         </span>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${isLoaded
           ? `<button class="end" onclick="openTripModal(${t.id}, 2)">⏹ Destination & End Trip</button>`
-          : `<button class="load" onclick="openTripModal(${t.id}, 1)">🚚 Company Loading →</button>`}
+          : isNoLoad
+            ? `<button class="end" onclick="openTripModal(${t.id}, 2)">⏹ Empty Return End Trip</button>`
+            : `<button class="load" onclick="openTripModal(${t.id}, 1)">🚚 Company Loading / No Load →</button>`}
         <button class="cancel" onclick="cancelTripDirect(${t.id})">❌ Cancel</button>
       </div>
     </div>`;
@@ -814,6 +870,16 @@ function openTripModal(id, step){
   document.getElementById("s1LoadedTime").value = t.company_loaded_time || "";
   document.getElementById("s1OutTime").value = t.company_out_time || "";
 
+  // Step 3 (No Load) defaults
+  document.getElementById("s3ReachedLoc").value = t.company_reached_location || "";
+  document.getElementById("s3ReachedDate").value = t.company_reached_date || t.trip_date;
+  document.getElementById("s3ReachedTime").value = t.company_reached_time || "";
+  document.getElementById("s3OutTime").value = t.company_out_time || "";
+  document.getElementById("s3EmptyFrom").value = t.empty_from_location || t.company_reached_location || "";
+  document.getElementById("s3EmptyReturn").value = t.empty_return_time || "";
+  document.getElementById("s3Reason").value = t.no_load_reason || "";
+  document.getElementById("s3LoadedTime").value = "";
+
   // Step 2 defaults
   document.getElementById("s2DestPlace").value = t.destination_reached_place || "";
   document.getElementById("s2DestDate").value = t.destination_reached_date || t.trip_date;
@@ -821,24 +887,37 @@ function openTripModal(id, step){
   document.getElementById("s2UnloadDate").value = t.unloading_date || t.trip_date;
   document.getElementById("s2UnloadTime").value = t.unloading_time || "";
   document.getElementById("s2OdoEnd").value = t.odometer_end ?? "";
-  document.getElementById("s2EndLoc").value = t.trip_end || "";
+  document.getElementById("s2EmptyEndLoc").value = t.trip_end || "SPEEDEL WH";
+  document.getElementById("s2ReturnDate").value = t.unloading_date || t.trip_date;
+  document.getElementById("s2ReturnTime").value = t.empty_return_time || t.unloading_time || "";
+  document.getElementById("s2OdoEndEmpty").value = t.odometer_end ?? "";
   document.getElementById("s2Notes").value = t.notes || "";
 
   document.getElementById("s1Msg").textContent = "";
+  document.getElementById("s3Msg").textContent = "";
   document.getElementById("s2Msg").textContent = "";
 
-  goToStep(step || (t.trip_status === "loaded" ? 2 : 1));
+  // Toggle loaded vs empty fields in Step 2
+  const isNoLoad = t.trip_status === "no_load" || t.no_load === true;
+  document.getElementById("step2LoadedFields").style.display = isNoLoad ? "none" : "block";
+  document.getElementById("step2EmptyFields").style.display = isNoLoad ? "block" : "none";
+
+  goToStep(step || (t.trip_status === "ongoing" ? 1 : 2));
   document.getElementById("tripModal").style.display = "flex";
 }
 
 function goToStep(step){
   activeModalStep = step;
   document.getElementById("step1Section").classList.toggle("active", step === 1);
+  document.getElementById("step3Section").classList.toggle("active", step === 3);
   document.getElementById("step2Section").classList.toggle("active", step === 2);
 
   const p1 = document.getElementById("pillStep1");
+  const p3 = document.getElementById("pillStepNoLoad");
   const p2 = document.getElementById("pillStep2");
-  p1.className = "step-pill " + (step === 1 ? "active" : "done");
+
+  p1.className = "step-pill " + (step === 1 ? "active" : (step > 1 ? "done" : ""));
+  p3.className = "step-pill " + (step === 3 ? "noload" : "");
   p2.className = "step-pill " + (step === 2 ? "active" : "");
 }
 
@@ -866,6 +945,7 @@ async function saveStep1Loading(){
     company_reached_time: reachedTime,
     company_loaded_time: loadedTime,
     company_out_time: outTime,
+    no_load: false,
     trip_status: "loaded"
   };
 
@@ -877,46 +957,115 @@ async function saveStep1Loading(){
   alert("✅ Company Loading saved (Loaded). Ippudu destination ki velli End Trip cheyyandi.");
 }
 
-/* ================= STEP 2: END TRIP (DESTINATION) ================= */
-async function saveStep2EndTrip(){
+/* ================= STEP 3: SAVE NO LOAD ================= */
+async function saveStepNoLoad(){
   const id = document.getElementById("modalTripId").value;
-  const destPlace = document.getElementById("s2DestPlace").value.trim();
-  const destDate = document.getElementById("s2DestDate").value;
-  const destTime = document.getElementById("s2DestTime").value;
-  const unloadDate = document.getElementById("s2UnloadDate").value;
-  const unloadTime = document.getElementById("s2UnloadTime").value;
-  const odoEnd = document.getElementById("s2OdoEnd").value;
-  const endLoc = document.getElementById("s2EndLoc").value.trim();
+  const reachedLoc = document.getElementById("s3ReachedLoc").value.trim();
+  const reachedDate = document.getElementById("s3ReachedDate").value;
+  const reachedTime = document.getElementById("s3ReachedTime").value;
+  const outTime = document.getElementById("s3OutTime").value;
+  const emptyFrom = document.getElementById("s3EmptyFrom").value.trim();
+  const emptyReturn = document.getElementById("s3EmptyReturn").value;
+  const reason = document.getElementById("s3Reason").value.trim();
 
-  if (!destPlace || !destDate || !destTime || !unloadDate || !unloadTime || !odoEnd || !endLoc){
-    document.getElementById("s2Msg").textContent = "❌ Destination Place, Date, Time, Unloading Date, Time, Close Odometer, End Location — anni required!";
-    return;
-  }
-
-  const t = trips.find(x => x.id === id);
-  if (t && t.odometer_start != null && parseFloat(odoEnd) < t.odometer_start){
-    document.getElementById("s2Msg").textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
+  if (!reachedLoc || !reachedDate || !reachedTime || !outTime || !emptyFrom || !emptyReturn || !reason){
+    document.getElementById("s3Msg").textContent = "❌ Reached details, Empty Out Time, Empty Start Location, Return Time, Reason — anni required!";
     return;
   }
 
   const payload = {
-    destination_reached_place: destPlace,
-    destination_reached_date: destDate,
-    destination_reached_time: destTime,
-    unloading_date: unloadDate,
-    unloading_time: unloadTime,
-    odometer_end: parseFloat(odoEnd),
-    trip_end: endLoc,
-    notes: document.getElementById("s2Notes").value.trim(),
-    trip_status: "completed"
+    company_reached_location: reachedLoc,
+    company_reached_date: reachedDate,
+    company_reached_time: reachedTime,
+    company_out_time: outTime,
+    empty_from_location: emptyFrom,
+    empty_return_time: emptyReturn,
+    no_load_reason: reason,
+    no_load: true,
+    trip_status: "no_load"
   };
+
+  const { error } = await db.from("trips").update(payload).eq("id", id);
+  if (error){ document.getElementById("s3Msg").textContent = "❌ " + error.message; return; }
+
+  closeTripModal();
+  await loadTrips();
+  alert("✅ No Load (Empty) saved. Ippudu Warehouse ki vachi 'Empty Return End Trip' cheyyandi.");
+}
+
+/* ================= STEP 2: END TRIP (LOADED OR EMPTY) ================= */
+async function saveStep2EndTrip(){
+  const id = document.getElementById("modalTripId").value;
+  const t = trips.find(x => x.id === id);
+  if (!t) return;
+
+  const isNoLoad = t.trip_status === "no_load" || t.no_load === true;
+  const notes = document.getElementById("s2Notes").value.trim();
+
+  let payload = {};
+
+  if (isNoLoad){
+    const returnDate = document.getElementById("s2ReturnDate").value;
+    const returnTime = document.getElementById("s2ReturnTime").value;
+    const odoEnd = document.getElementById("s2OdoEndEmpty").value;
+    const endLoc = document.getElementById("s2EmptyEndLoc").value.trim();
+
+    if (!returnDate || !returnTime || !odoEnd || !endLoc){
+      document.getElementById("s2Msg").textContent = "❌ Return Date, Time, Close Odometer, End Location — anni required!";
+      return;
+    }
+    if (t.odometer_start != null && parseFloat(odoEnd) < t.odometer_start){
+      document.getElementById("s2Msg").textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
+      return;
+    }
+
+    payload = {
+      unloading_date: returnDate,
+      unloading_time: returnTime,
+      empty_return_time: returnTime,
+      odometer_end: parseFloat(odoEnd),
+      trip_end: endLoc,
+      notes: notes || t.notes || "No Load / Empty Return",
+      trip_status: "completed",
+      no_load: true
+    };
+  } else {
+    const destPlace = document.getElementById("s2DestPlace").value.trim();
+    const destDate = document.getElementById("s2DestDate").value;
+    const destTime = document.getElementById("s2DestTime").value;
+    const unloadDate = document.getElementById("s2UnloadDate").value;
+    const unloadTime = document.getElementById("s2UnloadTime").value;
+    const odoEnd = document.getElementById("s2OdoEnd").value;
+
+    if (!destPlace || !destDate || !destTime || !unloadDate || !unloadTime || !odoEnd){
+      document.getElementById("s2Msg").textContent = "❌ Destination Place, Date, Time, Unloading Date, Time, Close Odometer — anni required!";
+      return;
+    }
+    if (t.odometer_start != null && parseFloat(odoEnd) < t.odometer_start){
+      document.getElementById("s2Msg").textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
+      return;
+    }
+
+    payload = {
+      destination_reached_place: destPlace,
+      destination_reached_date: destDate,
+      destination_reached_time: destTime,
+      unloading_date: unloadDate,
+      unloading_time: unloadTime,
+      odometer_end: parseFloat(odoEnd),
+      trip_end: destPlace,
+      notes: notes,
+      trip_status: "completed",
+      no_load: false
+    };
+  }
 
   const { error } = await db.from("trips").update(payload).eq("id", id);
   if (error){ document.getElementById("s2Msg").textContent = "❌ " + error.message; return; }
 
   closeTripModal();
   await loadTrips();
-  alert("✅ Trip Completed! Ee vehicle ippudu next trip ki available.");
+  alert("✅ Trip Completed! Vehicle is now available for next trip.");
 }
 
 /* ================= CANCEL TRIP ================= */
@@ -943,15 +1092,17 @@ async function cancelTripDirect(id, fromModal = false){
 
 /* ================= DURATION CALCULATOR ================= */
 function calcDurationHours(t){
-  if (!t.start_time || !t.unloading_time) return "";
+  if (!t.start_time) return "";
   const startDate = t.trip_date;
   const endDate = t.unloading_date || t.trip_date;
+  const endTime = t.unloading_time || t.empty_return_time;
+  if (!endTime) return "";
 
   const s = new Date(`${startDate}T${t.start_time}`);
-  const e = new Date(`${endDate}T${t.unloading_time}`);
+  const e = new Date(`${endDate}T${endTime}`);
   if (isNaN(s) || isNaN(e)) return "";
   let diff = (e - s) / (1000 * 60 * 60);
-  if (diff < 0) diff += 24; // overnight fallback
+  if (diff < 0) diff += 24;
   return diff.toFixed(2);
 }
 
@@ -982,7 +1133,8 @@ async function loadTrips(){
       const v = vehicles.find(x => x.id === t.vehicle_id);
       const d = drivers.find(x => x.id === t.driver_id);
       return [v?.vehicle_no, v?.vehicle_name, d?.driver_name, t.trip_start, t.trip_end,
-              t.company_location, t.company_reached_location, t.destination_reached_place, t.notes]
+              t.company_location, t.company_reached_location, t.destination_reached_place,
+              t.empty_from_location, t.no_load_reason, t.notes]
              .filter(Boolean).join(" ").toLowerCase().includes(q);
     });
   }
@@ -999,7 +1151,7 @@ function renderTripTable(){
   const canEdit = currentRole === "admin" || currentRole === "manager";
   const tb = document.getElementById("tripTable");
   if (trips.length === 0){
-    tb.innerHTML = `<tr><td colspan="17" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="18" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
     return;
   }
   tb.innerHTML = trips.map(t => {
@@ -1008,13 +1160,25 @@ function renderTripTable(){
     const dist = (t.odometer_start != null && t.odometer_end != null)
                  ? (t.odometer_end - t.odometer_start).toFixed(1) : "";
     const dur = calcDurationHours(t);
+    const isNoLoad = t.no_load === true || t.no_load_reason;
+    const loadBadge = isNoLoad
+      ? `<span class="badge no_load">NO LOAD (Empty)</span>`
+      : (t.trip_status === "completed" ? `<span class="badge completed">Loaded</span>` : `-`);
 
     const canAction = canEdit && (t.trip_status !== "cancelled");
+    const destOrEmpty = isNoLoad
+      ? (t.empty_from_location || t.company_reached_location || "")
+      : (t.destination_reached_place || "");
+    const unloadOrReturn = isNoLoad
+      ? (t.empty_return_time || t.unloading_time || "")
+      : (t.unloading_time || "");
+
     return `<tr>
       <td>${t.trip_date}</td>
       <td><b>${v ? v.vehicle_no : "(deleted)"}</b></td>
       <td>${d ? d.driver_name + " " + (d.driver_type === "acting" ? "⭐" : "") : "(deleted)"}</td>
       <td><span class="badge ${t.trip_status}">${t.trip_status}</span></td>
+      <td>${loadBadge}</td>
       <td>${t.trip_start || ""}</td>
       <td>${t.start_time || ""}</td>
       <td>${t.odometer_start ?? ""}</td>
@@ -1022,13 +1186,13 @@ function renderTripTable(){
       <td>${t.company_reached_location || ""}</td>
       <td>${t.company_loaded_time || ""}</td>
       <td>${t.company_out_time || ""}</td>
-      <td>${t.destination_reached_place || ""}</td>
-      <td>${t.unloading_time || ""}</td>
+      <td>${destOrEmpty}</td>
+      <td>${unloadOrReturn}</td>
       <td>${t.odometer_end ?? ""}</td>
       <td><b>${dist}</b></td>
       <td><b>${dur}</b></td>
       ${canAction ? `<td>
-        <button class="edit" onclick="openTripModal(${t.id}, ${t.trip_status === "loaded" ? 2 : 1})">✎</button>
+        <button class="edit" onclick="openTripModal(${t.id}, ${t.trip_status === "ongoing" ? 1 : 2})">✎</button>
         <button class="danger" onclick="delTrip(${t.id})">✕</button>
       </td>` : `<td></td>`}
     </tr>`;
@@ -1054,8 +1218,10 @@ function updateStats(){
   document.getElementById("statVehicles").textContent = vehicles.length;
   document.getElementById("statDrivers").textContent = drivers.length;
   document.getElementById("statOngoing").textContent = trips.filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded").length;
+  document.getElementById("statNoLoad").textContent = trips.filter(t => t.no_load === true || t.no_load_reason).length;
   document.getElementById("statCompleted").textContent = trips.filter(t => t.trip_status === "completed").length;
   document.getElementById("statCancelled").textContent = trips.filter(t => t.trip_status === "cancelled").length;
+
   const km = trips.reduce((s, t) => {
     if (t.odometer_start != null && t.odometer_end != null) s += (t.odometer_end - t.odometer_start);
     return s;
@@ -1071,13 +1237,14 @@ function renderReports(){
     return { name: v.vehicle_no + (v.vehicle_name ? " — " + v.vehicle_name : ""),
              total: ts.length,
              ongoing: ts.filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded").length,
+             noload: ts.filter(t => t.no_load === true || t.no_load_reason).length,
              completed: ts.filter(t => t.trip_status === "completed").length,
              cancelled: ts.filter(t => t.trip_status === "cancelled").length,
              km: km.toFixed(1) };
   });
   document.getElementById("reportVehicle").innerHTML = vehRows.map(r => `<tr>
-    <td><b>${r.name}</b></td><td>${r.total}</td><td>${r.ongoing}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
-  </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#94a3b8">No data</td></tr>`;
+    <td><b>${r.name}</b></td><td>${r.total}</td><td>${r.ongoing}</td><td>${r.noload}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
+  </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#94a3b8">No data</td></tr>`;
 
   const drvRows = drivers.map(d => {
     const ts = trips.filter(t => t.driver_id === d.id);
@@ -1085,6 +1252,7 @@ function renderReports(){
     return { name: d.driver_name, type: d.driver_type,
              total: ts.length,
              ongoing: ts.filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded").length,
+             noload: ts.filter(t => t.no_load === true || t.no_load_reason).length,
              completed: ts.filter(t => t.trip_status === "completed").length,
              cancelled: ts.filter(t => t.trip_status === "cancelled").length,
              km: km.toFixed(1) };
@@ -1092,8 +1260,8 @@ function renderReports(){
   document.getElementById("reportDriver").innerHTML = drvRows.map(r => `<tr>
     <td><b>${r.name}</b></td>
     <td><span class="badge ${r.type}">${r.type}</span></td>
-    <td>${r.total}</td><td>${r.ongoing}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
-  </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#94a3b8">No data</td></tr>`;
+    <td>${r.total}</td><td>${r.ongoing}</td><td>${r.noload}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
+  </tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#94a3b8">No data</td></tr>`;
 }
 
 /* ================= CHARTS ================= */
@@ -1115,11 +1283,11 @@ function renderCharts(){
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
   });
 
-  const statusCounts = ["ongoing","loaded","completed","cancelled"].map(s => trips.filter(t => t.trip_status === s).length);
+  const statusCounts = ["ongoing","loaded","no_load","completed","cancelled"].map(s => trips.filter(t => t.trip_status === s).length);
   charts.status = new Chart(document.getElementById("chartStatus"), {
     type: "pie",
-    data: { labels: ["Ongoing","Loaded","Completed","Cancelled"],
-            datasets: [{ data: statusCounts, backgroundColor: ["#fef3c7","#e0f2fe","#dcfce7","#fee2e2"] }] },
+    data: { labels: ["Ongoing","Loaded","No Load","Completed","Cancelled"],
+            datasets: [{ data: statusCounts, backgroundColor: ["#fef3c7","#e0f2fe","#ffedd5","#dcfce7","#fee2e2"] }] },
     options: { responsive: true, maintainAspectRatio: false }
   });
 }
@@ -1168,7 +1336,8 @@ async function importCSV(){
       trip_status: r.trip_status || "completed",
       notes: r.notes || "",
       odometer_start: r.odometer_start ? parseFloat(r.odometer_start) : null,
-      odometer_end: r.odometer_end ? parseFloat(r.odometer_end) : null
+      odometer_end: r.odometer_end ? parseFloat(r.odometer_end) : null,
+      no_load: String(r.no_load || "").toLowerCase() === "true" || String(r.no_load || "") === "1"
     });
   });
 
@@ -1204,11 +1373,13 @@ function exportExcel(){
   order.forEach(vno => {
     const sheetRows = byVehicle[vno].map(r => {
       const d = drivers.find(x => x.id === r.driver_id);
+      const isNoLoad = r.no_load === true || r.no_load_reason;
       return {
         "Date": r.trip_date,
         "Driver": d ? d.driver_name : "",
         "Driver Type": d ? d.driver_type : "",
         "Status": r.trip_status,
+        "Load Type": isNoLoad ? "NO LOAD (Empty)" : "Loaded",
         "Trip Start": r.trip_start || "",
         "Start Time": r.start_time || "",
         "Odo Start": r.odometer_start ?? "",
@@ -1216,12 +1387,13 @@ function exportExcel(){
         "Company Reached": r.company_reached_location || "",
         "Loaded Time": r.company_loaded_time || "",
         "Out Time": r.company_out_time || "",
-        "Destination": r.destination_reached_place || "",
-        "Unload Time": r.unloading_time || "",
+        "Destination / Empty From": isNoLoad ? (r.empty_from_location || r.company_reached_location || "") : (r.destination_reached_place || ""),
+        "Unload / Empty Return Time": isNoLoad ? (r.empty_return_time || r.unloading_time || "") : (r.unloading_time || ""),
         "Odo End": r.odometer_end ?? "",
         "Distance km": (r.odometer_start != null && r.odometer_end != null) ? (r.odometer_end - r.odometer_start) : "",
         "Duration hrs": calcDurationHours(r),
         "Trip End": r.trip_end || "",
+        "No Load Reason": r.no_load_reason || "",
         "Notes": r.notes || ""
       };
     });
@@ -1234,6 +1406,7 @@ function exportExcel(){
     const km = ts.reduce((s, t) => (t.odometer_start != null && t.odometer_end != null) ? s + (t.odometer_end - t.odometer_start) : s, 0);
     return { "Vehicle": v.vehicle_no, "Total Trips": ts.length,
              "Ongoing": ts.filter(t => t.trip_status === "ongoing" || t.trip_status === "loaded").length,
+             "No Load (Empty)": ts.filter(t => t.no_load === true || t.no_load_reason).length,
              "Completed": ts.filter(t => t.trip_status === "completed").length,
              "Cancelled": ts.filter(t => t.trip_status === "cancelled").length,
              "Total KM": +km.toFixed(1) };
@@ -1279,16 +1452,26 @@ function exportPDF(){
     const body = byVehicle[vno].map(r => {
       const d = drivers.find(x => x.id === r.driver_id);
       const dist = (r.odometer_start != null && r.odometer_end != null) ? (r.odometer_end - r.odometer_start).toFixed(1) : "";
+      const isNoLoad = r.no_load === true || r.no_load_reason;
       return [
-        r.trip_date, d ? d.driver_name : "", r.trip_status,
-        r.trip_start, r.trip_end, r.odometer_start ?? "", r.odometer_end ?? "", dist,
-        r.company_location || "", r.unloading_time || "", calcDurationHours(r)
+        r.trip_date,
+        d ? d.driver_name : "",
+        r.trip_status,
+        isNoLoad ? "NO LOAD" : "Loaded",
+        r.trip_start,
+        r.trip_end,
+        r.odometer_start ?? "",
+        r.odometer_end ?? "",
+        dist,
+        r.company_location || "",
+        isNoLoad ? (r.empty_return_time || r.unloading_time || "") : (r.unloading_time || ""),
+        calcDurationHours(r)
       ];
     });
 
     doc.autoTable({
       startY: y,
-      head: [["Date","Driver","Status","Start","End","Odo S","Odo E","Dist","Company","Unload","Dur (hrs)"]],
+      head: [["Date","Driver","Status","Load","Start","End","Odo S","Odo E","Dist","Company","Unload","Dur"]],
       body,
       styles: { fontSize: 7, cellPadding: 3 },
       headStyles: { fillColor: [37, 99, 235] },
