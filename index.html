@@ -224,7 +224,7 @@
         <thead><tr>
           <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th><th>Load Type</th>
           <th>Start Loc</th><th>Start Time</th><th>Odo Start</th>
-          <th>Company</th><th>Reached</th><th>Loaded</th><th>Out</th>
+          <th>Company</th><th>Reached Loc</th><th>Reached Time</th><th>Loaded</th><th>Out</th>
           <th>Dest / Empty From</th><th>Unload / Return</th><th>Odo End</th>
           <th>Dist (km)</th><th>Duration (hrs)</th><th id="thActions">Actions</th>
         </tr></thead>
@@ -281,14 +281,35 @@
 <!-- ========== REPORTS ========== -->
 <div class="panel" id="panel-reports">
   <div class="card">
-    <h3>📊 Vehicle-wise Report</h3>
+    <h3>📊 Vehicle-wise Summary</h3>
     <table><thead><tr><th>Vehicle</th><th>Total Trips</th><th>Ongoing</th><th>No Load</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
       <tbody id="reportVehicle"></tbody></table>
   </div>
   <div class="card">
-    <h3>👤 Driver-wise Report</h3>
+    <h3>👤 Driver-wise Summary</h3>
     <table><thead><tr><th>Driver</th><th>Type</th><th>Total Trips</th><th>Ongoing</th><th>No Load</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
       <tbody id="reportDriver"></tbody></table>
+  </div>
+
+  <!-- NEW: Company Reached & Loading Details Report -->
+  <div class="card">
+    <h3>🏢 Company Reached & Loading Time Details Report</h3>
+    <p class="hint">ప్రతి ట్రిప్ కంపెనీ రీచ్ అయిన లొకేషన్, తేదీ, సమయం మరియు లోడింగ్/అవుట్ టైమ్స్ ఇక్కడ కనిపిస్తాయి.</p>
+    <div class="grid3">
+      <div><label>Filter Vehicle</label><select id="repFilterVehicle" onchange="renderCompanyReachedReport()"><option value="">All</option></select></div>
+      <div><label>From Date</label><input id="repFrom" type="date" onchange="renderCompanyReachedReport()"></div>
+      <div><label>To Date</label><input id="repTo" type="date" onchange="renderCompanyReachedReport()"></div>
+    </div>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr>
+          <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th><th>Load Type</th>
+          <th>Company</th><th>Company Reached Loc</th><th>Reached Date</th><th>Reached Time</th>
+          <th>Loaded Time</th><th>Out Time</th><th>Destination/Empty</th><th>Unload/Return Time</th>
+        </tr></thead>
+        <tbody id="reportCompanyReached"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -566,7 +587,10 @@ function switchTab(name, el){
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
   document.getElementById("panel-" + name).classList.add("active");
   el.classList.add("active");
-  if (name === "reports") renderReports();
+  if (name === "reports") {
+    renderReports();
+    renderCompanyReachedReport();
+  }
   if (name === "charts") renderCharts();
   if (name === "users") loadUsers();
   if (name === "live") refreshOngoingDropdown();
@@ -598,6 +622,11 @@ function populateVehicleDropdowns(){
   document.getElementById("filterVehicle").innerHTML =
     `<option value="">All</option>` +
     vehicles.map(v => `<option value="${v.id}">${v.vehicle_no}${v.vehicle_name ? " — " + v.vehicle_name : ""}</option>`).join("");
+
+  document.getElementById("repFilterVehicle").innerHTML =
+    `<option value="">All</option>` +
+    vehicles.map(v => `<option value="${v.id}">${v.vehicle_no}${v.vehicle_name ? " — " + v.vehicle_name : ""}</option>`).join("");
+
   refreshOngoingDropdown();
 }
 
@@ -836,7 +865,7 @@ function renderOngoing(){
         <span class="badge ${t.trip_status}">${t.trip_status}</span><br>
         <span style="font-size:.8rem;color:#555">
           Date: ${t.trip_date} ${t.start_time || ""} | Start: ${t.trip_start} | Odo: ${t.odometer_start || ""} | Company: ${t.company_location || ""}
-          ${isLoaded ? `<br>Loaded: ${t.company_loaded_time || ""} | Out: ${t.company_out_time || ""} | Reached: ${t.company_reached_location || ""}` : ""}
+          ${isLoaded ? `<br>Loaded: ${t.company_loaded_time || ""} | Out: ${t.company_out_time || ""} | Reached: ${t.company_reached_location || ""} (${t.company_reached_time || ""})` : ""}
           ${isNoLoad ? `<br>🚫 No Load | Empty From: ${t.empty_from_location || ""} | Out: ${t.empty_out_time || ""} | Reason: ${t.no_load_reason || ""}` : ""}
         </span>
       </div>
@@ -863,14 +892,12 @@ function openTripModal(id, step){
   document.getElementById("modalInfo").textContent =
     `Date: ${t.trip_date} ${t.start_time || ""} | Start: ${t.trip_start} | Odo Start: ${t.odometer_start || ""} | Company: ${t.company_location || ""} | Driver: ${d ? d.driver_name : ""}`;
 
-  // Step 1 defaults
   document.getElementById("s1ReachedLoc").value = t.company_reached_location || "";
   document.getElementById("s1ReachedDate").value = t.company_reached_date || t.trip_date;
   document.getElementById("s1ReachedTime").value = t.company_reached_time || "";
   document.getElementById("s1LoadedTime").value = t.company_loaded_time || "";
   document.getElementById("s1OutTime").value = t.company_out_time || "";
 
-  // Step 3 (No Load) defaults
   document.getElementById("s3ReachedLoc").value = t.company_reached_location || "";
   document.getElementById("s3ReachedDate").value = t.company_reached_date || t.trip_date;
   document.getElementById("s3ReachedTime").value = t.company_reached_time || "";
@@ -880,7 +907,6 @@ function openTripModal(id, step){
   document.getElementById("s3Reason").value = t.no_load_reason || "";
   document.getElementById("s3LoadedTime").value = "";
 
-  // Step 2 defaults
   document.getElementById("s2DestPlace").value = t.destination_reached_place || "";
   document.getElementById("s2DestDate").value = t.destination_reached_date || t.trip_date;
   document.getElementById("s2DestTime").value = t.destination_reached_time || "";
@@ -897,7 +923,6 @@ function openTripModal(id, step){
   document.getElementById("s3Msg").textContent = "";
   document.getElementById("s2Msg").textContent = "";
 
-  // Toggle loaded vs empty fields in Step 2
   const isNoLoad = t.trip_status === "no_load" || t.no_load === true;
   document.getElementById("step2LoadedFields").style.display = isNoLoad ? "none" : "block";
   document.getElementById("step2EmptyFields").style.display = isNoLoad ? "block" : "none";
@@ -1145,13 +1170,14 @@ async function loadTrips(){
   renderOngoing();
   refreshOngoingDropdown();
   updateStats();
+  renderCompanyReachedReport();
 }
 
 function renderTripTable(){
   const canEdit = currentRole === "admin" || currentRole === "manager";
   const tb = document.getElementById("tripTable");
   if (trips.length === 0){
-    tb.innerHTML = `<tr><td colspan="18" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="19" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
     return;
   }
   tb.innerHTML = trips.map(t => {
@@ -1184,6 +1210,7 @@ function renderTripTable(){
       <td>${t.odometer_start ?? ""}</td>
       <td>${t.company_location || ""}</td>
       <td>${t.company_reached_location || ""}</td>
+      <td>${t.company_reached_time || ""}</td>
       <td>${t.company_loaded_time || ""}</td>
       <td>${t.company_out_time || ""}</td>
       <td>${destOrEmpty}</td>
@@ -1262,6 +1289,57 @@ function renderReports(){
     <td><span class="badge ${r.type}">${r.type}</span></td>
     <td>${r.total}</td><td>${r.ongoing}</td><td>${r.noload}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
   </tr>`).join("") || `<tr><td colspan="8" style="text-align:center;color:#94a3b8">No data</td></tr>`;
+}
+
+/* ================= NEW: COMPANY REACHED REPORT ================= */
+function renderCompanyReachedReport(){
+  const fv = document.getElementById("repFilterVehicle").value;
+  const ff = document.getElementById("repFrom").value;
+  const ft = document.getElementById("repTo").value;
+
+  let rows = trips.slice();
+  if (fv) rows = rows.filter(t => String(t.vehicle_id) === String(fv));
+  if (ff) rows = rows.filter(t => t.trip_date >= ff);
+  if (ft) rows = rows.filter(t => t.trip_date <= ft);
+
+  rows.sort((a,b) => b.trip_date.localeCompare(a.trip_date));
+
+  const tb = document.getElementById("reportCompanyReached");
+  if (rows.length === 0){
+    tb.innerHTML = `<tr><td colspan="13" style="text-align:center;color:#94a3b8">No records</td></tr>`;
+    return;
+  }
+
+  tb.innerHTML = rows.map(t => {
+    const v = vehicles.find(x => x.id === t.vehicle_id);
+    const d = drivers.find(x => x.id === t.driver_id);
+    const isNoLoad = t.no_load === true || t.no_load_reason;
+    const loadBadge = isNoLoad
+      ? `<span class="badge no_load">NO LOAD (Empty)</span>`
+      : (t.trip_status === "completed" ? `<span class="badge completed">Loaded</span>` : `-`);
+    const destOrEmpty = isNoLoad
+      ? (t.empty_from_location || t.company_reached_location || "")
+      : (t.destination_reached_place || "");
+    const unloadOrReturn = isNoLoad
+      ? (t.empty_return_time || t.unloading_time || "")
+      : (t.unloading_time || "");
+
+    return `<tr>
+      <td>${t.trip_date || ""}</td>
+      <td><b>${v ? v.vehicle_no : "(deleted)"}</b></td>
+      <td>${d ? d.driver_name : ""}</td>
+      <td><span class="badge ${t.trip_status}">${t.trip_status}</span></td>
+      <td>${loadBadge}</td>
+      <td>${t.company_location || ""}</td>
+      <td>${t.company_reached_location || ""}</td>
+      <td>${t.company_reached_date || ""}</td>
+      <td><b>${t.company_reached_time || ""}</b></td>
+      <td>${t.company_loaded_time || ""}</td>
+      <td>${t.company_out_time || ""}</td>
+      <td>${destOrEmpty}</td>
+      <td>${unloadOrReturn}</td>
+    </tr>`;
+  }).join("");
 }
 
 /* ================= CHARTS ================= */
@@ -1385,6 +1463,8 @@ function exportExcel(){
         "Odo Start": r.odometer_start ?? "",
         "Company": r.company_location || "",
         "Company Reached": r.company_reached_location || "",
+        "Company Reached Date": r.company_reached_date || "",
+        "Company Reached Time": r.company_reached_time || "",
         "Loaded Time": r.company_loaded_time || "",
         "Out Time": r.company_out_time || "",
         "Destination / Empty From": isNoLoad ? (r.empty_from_location || r.company_reached_location || "") : (r.destination_reached_place || ""),
@@ -1464,6 +1544,7 @@ function exportPDF(){
         r.odometer_end ?? "",
         dist,
         r.company_location || "",
+        r.company_reached_time || "",
         isNoLoad ? (r.empty_return_time || r.unloading_time || "") : (r.unloading_time || ""),
         calcDurationHours(r)
       ];
@@ -1471,7 +1552,7 @@ function exportPDF(){
 
     doc.autoTable({
       startY: y,
-      head: [["Date","Driver","Status","Load","Start","End","Odo S","Odo E","Dist","Company","Unload","Dur"]],
+      head: [["Date","Driver","Status","Load","Start","End","Odo S","Odo E","Dist","Company","Reached","Unload","Dur"]],
       body,
       styles: { fontSize: 7, cellPadding: 3 },
       headStyles: { fillColor: [37, 99, 235] },
