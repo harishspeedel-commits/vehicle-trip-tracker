@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vehicle Trip Tracker — Roles & Access</title>
+<title>Vehicle Trip Tracker — Live Workflow</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -19,11 +19,14 @@
   input,select,textarea{padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-size:.95rem;width:100%;background:#fff;font-family:inherit}
   button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:.95rem;cursor:pointer;margin-top:10px}
   button:hover{background:#1d4ed8}
+  button:disabled{background:#94a3b8;cursor:not-allowed}
   button.sec{background:#64748b}
   button.danger{background:#ef4444;padding:4px 8px;font-size:.75rem;margin:0}
   button.edit{background:#f59e0b;padding:4px 8px;font-size:.75rem;margin:0}
   button.small{padding:6px 10px;font-size:.8rem;margin-top:6px}
   button.pdf{background:#dc2626}
+  button.start{background:#16a34a}
+  button.end{background:#dc2626}
   table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:12px}
   th,td{border:1px solid #e2e8f0;padding:6px;text-align:left}
   th{background:#eef2ff;font-weight:600}
@@ -58,6 +61,10 @@
   .chart-box{position:relative;height:300px;margin-top:16px}
   .hidden{display:none}
   .role-note{font-size:.8rem;color:#64748b;margin-left:8px}
+  .ongoing-card{border:2px solid #f59e0b;background:#fffbeb;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  .ongoing-card b{color:#92400e}
+  .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}
+  .modal{background:#fff;border-radius:10px;padding:20px;max-width:800px;width:100%;max-height:90vh;overflow-y:auto}
 </style>
 </head>
 <body>
@@ -76,7 +83,7 @@
   </div>
 </div>
 
-<!-- FORCE PASSWORD CHANGE SCREEN -->
+<!-- FORCE PASSWORD CHANGE -->
 <div id="forcePwdScreen" class="hidden">
   <div class="login-box">
     <h1>🔒 Change Password</h1>
@@ -105,18 +112,18 @@
 <div class="card">
   <div class="stats">
     <div class="stat"><b id="statTrips">0</b><span>Trips</span></div>
-    <div class="stat"><b id="statVehicles">0</b><span>Vehicles</span></div>
-    <div class="stat"><b id="statDrivers">0</b><span>Drivers</span></div>
     <div class="stat"><b id="statOngoing">0</b><span>Ongoing</span></div>
     <div class="stat"><b id="statCompleted">0</b><span>Completed</span></div>
-    <div class="stat"><b id="statCancelled">0</b><span>Cancelled</span></div>
+    <div class="stat"><b id="statVehicles">0</b><span>Vehicles</span></div>
+    <div class="stat"><b id="statDrivers">0</b><span>Drivers</span></div>
     <div class="stat"><b id="statKm">0</b><span>Total KM</span></div>
   </div>
 </div>
 
 <!-- Tabs -->
 <div class="tabs">
-  <div class="tab active" onclick="switchTab('trips', this)">📋 Trips</div>
+  <div class="tab active" onclick="switchTab('live', this)">🟢 Live Trips</div>
+  <div class="tab" onclick="switchTab('trips', this)">📋 All Trips</div>
   <div class="tab" onclick="switchTab('vehicles', this)">🚛 Vehicles</div>
   <div class="tab" onclick="switchTab('drivers', this)">👤 Drivers</div>
   <div class="tab" onclick="switchTab('reports', this)">📊 Reports</div>
@@ -125,47 +132,38 @@
   <div class="tab" onclick="switchTab('users', this)">👥 Users & Roles</div>
 </div>
 
-<!-- ========== TRIPS ========== -->
-<div class="panel active" id="panel-trips">
+<!-- ========== LIVE TRIPS (MAIN WORKFLOW) ========== -->
+<div class="panel active" id="panel-live">
 
-  <div class="card" id="tripFormCard">
-    <h3 id="tripFormTitle">➕ Add Trip</h3>
-    <input type="hidden" id="tripEditId">
+  <!-- Start New Trip -->
+  <div class="card" id="startTripCard">
+    <h3>🟢 Start New Trip</h3>
+    <p class="hint">Morning: Vehicle select → Start KM → Start Location → Company Name → Start Trip. <b>Oka vehicle ki ongoing trip unte, aa vehicle inko trip start cheyyaleru</b> — first trip close ayyaka matrame next trip start avutundi.</p>
     <div class="grid4">
-      <div><label>Vehicle</label><select id="tripVehicle"></select></div>
-      <div><label>Driver</label><select id="tripDriver"></select></div>
-      <div><label>Date</label><input id="tripDate" type="date"></div>
-      <div><label>Status</label>
-        <select id="tripStatus">
-          <option value="completed">Completed</option>
-          <option value="ongoing">Ongoing</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-      </div>
+      <div><label>Vehicle *</label><select id="stVehicle"></select></div>
+      <div><label>Driver</label><select id="stDriver"></select></div>
+      <div><label>Date *</label><input id="stDate" type="date"></div>
+      <div><label>Start Time</label><input id="stTime" type="time"></div>
     </div>
     <div class="grid3">
-      <div><label>Trip Start</label><input id="tripStart" placeholder="Start location"></div>
-      <div><label>Trip End</label><input id="tripEnd" placeholder="End location"></div>
-      <div><label>Company Location</label><input id="companyLoc"></div>
+      <div><label>Start Odometer (km) *</label><input id="stOdo" type="number" step="0.1" placeholder="e.g. 12000"></div>
+      <div><label>Start Location *</label><input id="stStartLoc" placeholder="e.g. SPEEDEL WH"></div>
+      <div><label>Company Name *</label><input id="stCompany" placeholder="e.g. ABC Logistics"></div>
     </div>
-    <div class="grid3">
-      <div><label>Company Reached Location</label><input id="companyReached"></div>
-      <div><label>Company Loaded Time</label><input id="loadedTime" placeholder="HH:MM"></div>
-      <div><label>Unloading Point Reached</label><input id="unloadReached" placeholder="HH:MM"></div>
-    </div>
-    <div class="grid4">
-      <div><label>Unloading Time</label><input id="unloadTime" placeholder="HH:MM"></div>
-      <div><label>Odometer Start (km)</label><input id="odoStart" type="number" step="0.1" oninput="calcDistance()"></div>
-      <div><label>Odometer End (km)</label><input id="odoEnd" type="number" step="0.1" oninput="calcDistance()"></div>
-      <div><label>Distance (km)</label><input id="distance" type="number" disabled placeholder="auto"></div>
-    </div>
-    <div class="grid3">
-      <div style="grid-column:span 3"><label>Notes / Remarks</label><input id="tripNotes" placeholder="Optional notes..."></div>
-    </div>
-    <button id="tripSubmitBtn" onclick="saveTrip()">Add Trip</button>
-    <button class="sec" id="tripCancelBtn" onclick="cancelTripEdit()" style="display:none">Cancel Edit</button>
+    <button class="start" id="startBtn" onclick="startTrip()">▶ Start Trip</button>
   </div>
 
+  <!-- Ongoing Trips -->
+  <div class="card">
+    <h3>⏳ Ongoing Trips (<span id="ongoingCount">0</span>)</h3>
+    <p class="hint">Ongoing trip ni open chesi, company reached / loaded / out / destination / unloading details fill chesi "End Trip" click cheyyandi.</p>
+    <div id="ongoingList"></div>
+  </div>
+
+</div>
+
+<!-- ========== ALL TRIPS ========== -->
+<div class="panel" id="panel-trips">
   <div class="card">
     <h3>📥 Export</h3>
     <div class="grid3">
@@ -178,7 +176,7 @@
   </div>
 
   <div class="card">
-    <h3>📋 Trips</h3>
+    <h3>📋 All Trips</h3>
     <div class="grid4">
       <div><label>Search</label><input id="searchBox" placeholder="Vehicle / Driver / Location / Notes" oninput="loadTrips()"></div>
       <div><label>Filter Vehicle</label><select id="filterVehicle" onchange="loadTrips()"><option value="">All</option></select></div>
@@ -200,9 +198,10 @@
     </div>
     <table>
       <thead><tr>
-        <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th><th>Trip Start</th><th>Trip End</th>
-        <th>Odo Start</th><th>Odo End</th><th>Dist (km)</th>
-        <th>Company</th><th>Loaded</th><th>Unload Reached</th><th>Unload Time</th><th>Notes</th><th id="thActions">Actions</th>
+        <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th>
+        <th>Start Loc</th><th>Start Time</th><th>Odo Start</th>
+        <th>Company</th><th>Reached</th><th>Loaded</th><th>Out</th>
+        <th>Dest</th><th>Unload Time</th><th>Odo End</th><th>Dist</th><th id="thActions">Actions</th>
       </tr></thead>
       <tbody id="tripTable"></tbody>
     </table>
@@ -257,17 +256,13 @@
 <div class="panel" id="panel-reports">
   <div class="card">
     <h3>📊 Vehicle-wise Report</h3>
-    <table>
-      <thead><tr><th>Vehicle</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
-      <tbody id="reportVehicle"></tbody>
-    </table>
+    <table><thead><tr><th>Vehicle</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
+      <tbody id="reportVehicle"></tbody></table>
   </div>
   <div class="card">
     <h3>👤 Driver-wise Report</h3>
-    <table>
-      <thead><tr><th>Driver</th><th>Type</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
-      <tbody id="reportDriver"></tbody>
-    </table>
+    <table><thead><tr><th>Driver</th><th>Type</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
+      <tbody id="reportDriver"></tbody></table>
   </div>
 </div>
 
@@ -291,7 +286,7 @@
   </div>
 </div>
 
-<!-- ========== USERS & ROLES ========== -->
+<!-- ========== USERS ========== -->
 <div class="panel" id="panel-users">
   <div class="card" id="userCreateCard">
     <h3>➕ Create User</h3>
@@ -308,19 +303,52 @@
     </div>
     <button onclick="createUserByAdmin()">Create User</button>
     <div id="userCreateMsg" class="hint"></div>
-    <p class="hint" style="margin-top:8px">Note: New user ki first login lo password change cheyyali ani force avutundi.</p>
   </div>
-
   <div class="card">
     <h3>👥 Users List</h3>
-    <table>
-      <thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Must Change Pwd</th><th>Actions</th></tr></thead>
-      <tbody id="usersTable"></tbody>
-    </table>
+    <table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Must Change Pwd</th><th>Actions</th></tr></thead>
+      <tbody id="usersTable"></tbody></table>
   </div>
 </div>
 
 </div><!-- /appScreen -->
+
+<!-- ========== END TRIP MODAL ========== -->
+<div id="endTripModal" class="modal-overlay hidden">
+  <div class="modal">
+    <h3 id="endModalTitle">⏹ End Trip</h3>
+    <p class="hint" id="endModalInfo"></p>
+    <input type="hidden" id="endTripId">
+    <div class="grid3">
+      <div><label>Company Reached Location</label><input id="enReachedLoc" placeholder="Reached place"></div>
+      <div><label>Company Reached Date</label><input id="enReachedDate" type="date"></div>
+      <div><label>Company Reached Time</label><input id="enReachedTime" type="time"></div>
+    </div>
+    <div class="grid3">
+      <div><label>Company Loaded Time</label><input id="enLoadedTime" type="time"></div>
+      <div><label>Company Out Time</label><input id="enOutTime" type="time"></div>
+    </div>
+    <div class="grid3">
+      <div><label>Destination Reached Place</label><input id="enDestPlace" placeholder="Unloading point"></div>
+      <div><label>Destination Reached Date</label><input id="enDestDate" type="date"></div>
+      <div><label>Destination Reached Time</label><input id="enDestTime" type="time"></div>
+    </div>
+    <div class="grid3">
+      <div><label>Unloading Date</label><input id="enUnloadDate" type="date"></div>
+      <div><label>Unloading Time</label><input id="enUnloadTime" type="time"></div>
+      <div><label>Close Odometer (km) *</label><input id="enOdoEnd" type="number" step="0.1"></div>
+    </div>
+    <div class="grid">
+      <div><label>End Location *</label><input id="enEndLoc" placeholder="Trip end location"></div>
+      <div><label>Notes</label><input id="enNotes" placeholder="Optional"></div>
+    </div>
+    <div style="margin-top:12px">
+      <button class="end" onclick="endTrip()">⏹ End Trip (Complete)</button>
+      <button class="sec" onclick="closeEndModal()">Cancel</button>
+    </div>
+    <div id="endMsg" class="hint"></div>
+  </div>
+</div>
 
 <script>
 // ====== CONFIG ======
@@ -334,7 +362,6 @@ const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let vehicles = [], drivers = [], trips = [], userRoles = [];
 let charts = {};
 let currentRole = "viewer";
-let mustChangePwd = false;
 
 function setStatus(msg, ok){
   const el = document.getElementById("status");
@@ -362,12 +389,9 @@ async function checkSessionAndShow(){
   const { data } = await db.auth.getUser();
   if (!data.user) return;
 
-  // Fetch flags from DB
-  const { data: flags, error } = await db.rpc("get_my_flags");
-  if (error) console.warn(error);
-
+  const { data: flags } = await db.rpc("get_my_flags");
   currentRole = flags?.role || "viewer";
-  mustChangePwd = flags?.must_change_password === true;
+  const mustChangePwd = flags?.must_change_password === true;
   const status = flags?.status || "active";
 
   if (status !== "active"){
@@ -405,7 +429,6 @@ async function changeForcedPassword(){
   const { error } = await db.auth.updateUser({ password: p1 });
   if (error){ msg.textContent = "❌ " + error.message; return; }
 
-  // Set must_change_password = false
   const { data } = await db.auth.getUser();
   await db.from("user_roles").update({ must_change_password: false }).eq("user_id", data.user.id);
 
@@ -420,29 +443,18 @@ async function changeForcedPassword(){
 function applyRoleUI(){
   const isAdmin = currentRole === "admin";
   const isManager = currentRole === "manager";
-  const isStaff = currentRole === "staff";
 
-  // Users tab: admin and manager only
   document.querySelectorAll(".tab").forEach(t => {
     if (t.textContent.includes("Users") && !(isAdmin || isManager)){
       t.style.display = "none";
     }
   });
 
-  // Forms visibility based on role
-  document.getElementById("tripFormCard").style.display = (isAdmin || isManager) ? "" : "none";
+  document.getElementById("startTripCard").style.display = (isAdmin || isManager) ? "" : "none";
   document.getElementById("vehFormCard").style.display = (isAdmin || isManager) ? "" : "none";
   document.getElementById("drvFormCard").style.display = (isAdmin || isManager) ? "" : "none";
   document.getElementById("importCard").style.display = (isAdmin || isManager) ? "" : "none";
   document.getElementById("userCreateCard").style.display = isAdmin ? "" : "none";
-
-  // Actions columns
-  const canEdit = isAdmin || isManager;
-  document.getElementById("thActions").style.display = canEdit ? "" : "none";
-  document.getElementById("thVehActions").style.display = canEdit ? "" : "none";
-  document.getElementById("thDrvActions").style.display = canEdit ? "" : "none";
-
-  // Staff can view only, managers can manage trips/vehicles/drivers, but user management: admin all, manager create staff only
 }
 
 /* ================= TABS ================= */
@@ -454,6 +466,7 @@ function switchTab(name, el){
   if (name === "reports") renderReports();
   if (name === "charts") renderCharts();
   if (name === "users") loadUsers();
+  if (name === "live") refreshOngoingDropdown();
 }
 
 /* ================= VEHICLES ================= */
@@ -479,9 +492,36 @@ function renderVehicleTable(){
 }
 
 function populateVehicleDropdowns(){
-  const opts = vehicles.map(v => `<option value="${v.id}">${v.vehicle_no}${v.vehicle_name ? " — " + v.vehicle_name : ""}</option>`).join("");
-  document.getElementById("tripVehicle").innerHTML = opts;
-  document.getElementById("filterVehicle").innerHTML = `<option value="">All</option>` + opts;
+  document.getElementById("filterVehicle").innerHTML =
+    `<option value="">All</option>` +
+    vehicles.map(v => `<option value="${v.id}">${v.vehicle_no}${v.vehicle_name ? " — " + v.vehicle_name : ""}</option>`).join("");
+  refreshOngoingDropdown();
+}
+
+/* Refresh Start Trip vehicle dropdown — disable ongoing vehicles */
+function refreshOngoingDropdown(){
+  const ongoingVehicleIds = new Set(
+    trips.filter(t => t.trip_status === "ongoing").map(t => String(t.vehicle_id))
+  );
+  const sel = document.getElementById("stVehicle");
+  const prev = sel.value;
+
+  sel.innerHTML = vehicles.map(v => {
+    const isOngoing = ongoingVehicleIds.has(String(v.id));
+    const label = `${v.vehicle_no}${v.vehicle_name ? " — " + v.vehicle_name : ""}${isOngoing ? " (Ongoing — close first)" : ""}`;
+    return `<option value="${v.id}" ${isOngoing ? "disabled" : ""}>${label}</option>`;
+  }).join("");
+
+  // Auto-select first available (not ongoing) vehicle
+  const firstAvailable = vehicles.find(v => !ongoingVehicleIds.has(String(v.id)));
+  if (firstAvailable){
+    sel.value = firstAvailable.id;
+  } else {
+    sel.value = "";
+  }
+
+  document.getElementById("startBtn").disabled = !firstAvailable;
+  document.getElementById("startBtn").textContent = firstAvailable ? "▶ Start Trip" : "🚫 All vehicles ongoing — close a trip first";
 }
 
 async function saveVehicle(){
@@ -553,7 +593,7 @@ function renderDriverTable(){
 
 function populateDriverDropdowns(){
   const opts = drivers.map(d => `<option value="${d.id}">${d.driver_name} (${d.driver_type})</option>`).join("");
-  document.getElementById("tripDriver").innerHTML = opts;
+  document.getElementById("stDriver").innerHTML = opts;
   document.getElementById("filterDriver").innerHTML = `<option value="">All</option>` + opts;
 }
 
@@ -604,15 +644,157 @@ async function delDriver(id){
   await loadTrips();
 }
 
-/* ================= ODOMETER ================= */
-function calcDistance(){
-  const s = parseFloat(document.getElementById("odoStart").value);
-  const e = parseFloat(document.getElementById("odoEnd").value);
-  const d = (isFinite(s) && isFinite(e) && e >= s) ? (e - s) : "";
-  document.getElementById("distance").value = d;
+/* ================= START TRIP ================= */
+async function startTrip(){
+  const vehicle_id = document.getElementById("stVehicle").value;
+  const driver_id = document.getElementById("stDriver").value;
+  const trip_date = document.getElementById("stDate").value;
+  const start_time = document.getElementById("stTime").value;
+  const odometer_start = document.getElementById("stOdo").value;
+  const trip_start = document.getElementById("stStartLoc").value.trim();
+  const company_location = document.getElementById("stCompany").value.trim();
+
+  if (!vehicle_id || !trip_date || !odometer_start || !trip_start || !company_location){
+    alert("⚠️ Vehicle, Date, Start Odometer, Start Location, Company Name required");
+    return;
+  }
+
+  // Frontend guard: check ongoing
+  const existing = trips.find(t => String(t.vehicle_id) === String(vehicle_id) && t.trip_status === "ongoing");
+  if (existing){
+    alert("🚫 This vehicle already has an ongoing trip. Please End/Close the first trip before starting a new one.");
+    await loadTrips();
+    return;
+  }
+
+  const payload = {
+    vehicle_id, driver_id: driver_id || null, trip_date,
+    start_time: start_time || "",
+    odometer_start: parseFloat(odometer_start),
+    trip_start,
+    company_location,
+    trip_status: "ongoing",
+    trip_end: "",
+    notes: ""
+  };
+
+  const { error } = await db.from("trips").insert(payload);
+  if (error){
+    if (error.code === "23505"){
+      alert("🚫 This vehicle already has an ongoing trip (DB rule). Close it first.");
+      await loadTrips();
+      return;
+    }
+    alert("❌ " + error.message);
+    return;
+  }
+
+  // Clear only km/loc/company — retain date for next entry
+  document.getElementById("stOdo").value = "";
+  document.getElementById("stStartLoc").value = "";
+  document.getElementById("stCompany").value = "";
+  document.getElementById("stTime").value = "";
+
+  await loadTrips();
+  alert("✅ Trip started. Aa vehicle ippudu Ongoing — close ayyaka matrame next trip start cheyyagalaru.");
 }
 
-/* ================= TRIPS ================= */
+/* ================= ONGOING LIST ================= */
+function renderOngoing(){
+  const ongoing = trips.filter(t => t.trip_status === "ongoing");
+  document.getElementById("ongoingCount").textContent = ongoing.length;
+  const el = document.getElementById("ongoingList");
+  if (ongoing.length === 0){
+    el.innerHTML = `<p class="hint">No ongoing trips. Start a new trip above.</p>`;
+    return;
+  }
+  el.innerHTML = ongoing.map(t => {
+    const v = vehicles.find(x => x.id === t.vehicle_id);
+    const d = drivers.find(x => x.id === t.driver_id);
+    return `<div class="ongoing-card">
+      <div>
+        <b>${v ? v.vehicle_no : "(deleted)"}</b> — ${d ? d.driver_name : "No driver"} <br>
+        <span style="font-size:.8rem;color:#555">
+          Date: ${t.trip_date} ${t.start_time || ""} | Start: ${t.trip_start} | Odo: ${t.odometer_start || ""} | Company: ${t.company_location || ""}
+        </span>
+      </div>
+      <div>
+        <button class="end" onclick="openEndModal(${t.id})">⏹ End Trip</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function openEndModal(id){
+  const t = trips.find(x => x.id === id);
+  if (!t) return;
+  const v = vehicles.find(x => x.id === t.vehicle_id);
+  document.getElementById("endTripId").value = id;
+  document.getElementById("endModalTitle").textContent = "⏹ End Trip — " + (v ? v.vehicle_no : "");
+  document.getElementById("endModalInfo").textContent = "Start: " + t.trip_start + " | Odo Start: " + (t.odometer_start || "") + " | Company: " + (t.company_location || "");
+
+  document.getElementById("enReachedLoc").value = t.company_reached_location || "";
+  document.getElementById("enReachedDate").value = t.company_reached_date || t.trip_date;
+  document.getElementById("enReachedTime").value = t.company_reached_time || "";
+  document.getElementById("enLoadedTime").value = t.company_loaded_time || "";
+  document.getElementById("enOutTime").value = t.company_out_time || "";
+  document.getElementById("enDestPlace").value = t.destination_reached_place || "";
+  document.getElementById("enDestDate").value = t.destination_reached_date || t.trip_date;
+  document.getElementById("enDestTime").value = t.destination_reached_time || "";
+  document.getElementById("enUnloadDate").value = t.unloading_date || t.trip_date;
+  document.getElementById("enUnloadTime").value = t.unloading_time || "";
+  document.getElementById("enOdoEnd").value = t.odometer_end ?? "";
+  document.getElementById("enEndLoc").value = t.trip_end || "";
+  document.getElementById("enNotes").value = t.notes || "";
+  document.getElementById("endMsg").textContent = "";
+  document.getElementById("endTripModal").classList.remove("hidden");
+}
+
+function closeEndModal(){
+  document.getElementById("endTripModal").classList.add("hidden");
+}
+
+async function endTrip(){
+  const id = document.getElementById("endTripId").value;
+  const odoEnd = document.getElementById("enOdoEnd").value;
+  const endLoc = document.getElementById("enEndLoc").value.trim();
+  if (!odoEnd || !endLoc){
+    document.getElementById("endMsg").textContent = "❌ Close Odometer + End Location required";
+    return;
+  }
+
+  const t = trips.find(x => x.id === id);
+  if (t && t.odometer_start != null && parseFloat(odoEnd) < t.odometer_start){
+    document.getElementById("endMsg").textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
+    return;
+  }
+
+  const payload = {
+    company_reached_location: document.getElementById("enReachedLoc").value.trim(),
+    company_reached_date: document.getElementById("enReachedDate").value,
+    company_reached_time: document.getElementById("enReachedTime").value,
+    company_loaded_time: document.getElementById("enLoadedTime").value,
+    company_out_time: document.getElementById("enOutTime").value,
+    destination_reached_place: document.getElementById("enDestPlace").value.trim(),
+    destination_reached_date: document.getElementById("enDestDate").value,
+    destination_reached_time: document.getElementById("enDestTime").value,
+    unloading_date: document.getElementById("enUnloadDate").value,
+    unloading_time: document.getElementById("enUnloadTime").value,
+    odometer_end: parseFloat(odoEnd),
+    trip_end: endLoc,
+    notes: document.getElementById("enNotes").value.trim(),
+    trip_status: "completed"
+  };
+
+  const { error } = await db.from("trips").update(payload).eq("id", id);
+  if (error){ document.getElementById("endMsg").textContent = "❌ " + error.message; return; }
+
+  closeEndModal();
+  await loadTrips();
+  alert("✅ Trip completed. Ippudu ee vehicle ki next trip start cheyyochu.");
+}
+
+/* ================= LOAD TRIPS ================= */
 async function loadTrips(){
   const fv = document.getElementById("filterVehicle").value;
   const fd = document.getElementById("filterDriver").value;
@@ -646,6 +828,8 @@ async function loadTrips(){
 
   trips = all;
   renderTripTable();
+  renderOngoing();
+  refreshOngoingDropdown();
   updateStats();
 }
 
@@ -653,7 +837,7 @@ function renderTripTable(){
   const canEdit = currentRole === "admin" || currentRole === "manager";
   const tb = document.getElementById("tripTable");
   if (trips.length === 0){
-    tb.innerHTML = `<tr><td colspan="15" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="16" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
     return;
   }
   tb.innerHTML = trips.map(t => {
@@ -666,16 +850,17 @@ function renderTripTable(){
       <td><b>${v ? v.vehicle_no : "(deleted)"}</b></td>
       <td>${d ? d.driver_name + " " + (d.driver_type === "acting" ? "⭐" : "") : "(deleted)"}</td>
       <td><span class="badge ${t.trip_status}">${t.trip_status}</span></td>
-      <td>${t.trip_start}</td>
-      <td>${t.trip_end}</td>
+      <td>${t.trip_start || ""}</td>
+      <td>${t.start_time || ""}</td>
       <td>${t.odometer_start ?? ""}</td>
+      <td>${t.company_location || ""}</td>
+      <td>${t.company_reached_location || ""}</td>
+      <td>${t.company_loaded_time || ""}</td>
+      <td>${t.company_out_time || ""}</td>
+      <td>${t.destination_reached_place || ""}</td>
+      <td>${t.unloading_time || ""}</td>
       <td>${t.odometer_end ?? ""}</td>
       <td><b>${dist}</b></td>
-      <td>${t.company_location || ""}</td>
-      <td>${t.company_loaded_time || ""}</td>
-      <td>${t.unloading_point_reached_time || ""}</td>
-      <td>${t.unloading_time || ""}</td>
-      <td>${t.notes || ""}</td>
       ${canEdit ? `<td>
         <button class="edit" onclick="editTrip(${t.id})">✎</button>
         <button class="danger" onclick="delTrip(${t.id})">✕</button>
@@ -684,74 +869,11 @@ function renderTripTable(){
   }).join("");
 }
 
-async function saveTrip(){
-  const id = document.getElementById("tripEditId").value;
-  const payload = {
-    vehicle_id: document.getElementById("tripVehicle").value || null,
-    driver_id: document.getElementById("tripDriver").value || null,
-    trip_date: document.getElementById("tripDate").value,
-    trip_start: document.getElementById("tripStart").value.trim(),
-    trip_end: document.getElementById("tripEnd").value.trim(),
-    company_location: document.getElementById("companyLoc").value.trim(),
-    company_reached_location: document.getElementById("companyReached").value.trim(),
-    company_loaded_time: document.getElementById("loadedTime").value.trim(),
-    unloading_point_reached_time: document.getElementById("unloadReached").value.trim(),
-    unloading_time: document.getElementById("unloadTime").value.trim(),
-    trip_status: document.getElementById("tripStatus").value,
-    notes: document.getElementById("tripNotes").value.trim(),
-    odometer_start: document.getElementById("odoStart").value === "" ? null : parseFloat(document.getElementById("odoStart").value),
-    odometer_end: document.getElementById("odoEnd").value === "" ? null : parseFloat(document.getElementById("odoEnd").value)
-  };
-  if (!payload.vehicle_id || !payload.trip_date || !payload.trip_start || !payload.trip_end){
-    alert("⚠️ Vehicle, Date, Trip Start, Trip End required");
-    return;
-  }
-  if (payload.odometer_start != null && payload.odometer_end != null &&
-      payload.odometer_end < payload.odometer_start){
-    alert("⚠️ Odometer End must be >= Odometer Start");
-    return;
-  }
-  let error;
-  if (id) ({ error } = await db.from("trips").update(payload).eq("id", id));
-  else    ({ error } = await db.from("trips").insert(payload));
-  if (error){ alert("❌ " + error.message); return; }
-  cancelTripEdit();
-  await loadTrips();
-  alert(id ? "✅ Trip updated" : "✅ Trip added");
-}
-
+/* ================= EDIT / DELETE ================= */
 function editTrip(id){
   const t = trips.find(x => x.id === id);
   if (!t) return;
-  document.getElementById("tripEditId").value = id;
-  document.getElementById("tripVehicle").value = t.vehicle_id || "";
-  document.getElementById("tripDriver").value = t.driver_id || "";
-  document.getElementById("tripDate").value = t.trip_date;
-  document.getElementById("tripStart").value = t.trip_start;
-  document.getElementById("tripEnd").value = t.trip_end;
-  document.getElementById("companyLoc").value = t.company_location || "";
-  document.getElementById("companyReached").value = t.company_reached_location || "";
-  document.getElementById("loadedTime").value = t.company_loaded_time || "";
-  document.getElementById("unloadReached").value = t.unloading_point_reached_time || "";
-  document.getElementById("unloadTime").value = t.unloading_time || "";
-  document.getElementById("tripStatus").value = t.trip_status || "completed";
-  document.getElementById("tripNotes").value = t.notes || "";
-  document.getElementById("odoStart").value = t.odometer_start ?? "";
-  document.getElementById("odoEnd").value = t.odometer_end ?? "";
-  calcDistance();
-  document.getElementById("tripFormTitle").textContent = "✎ Edit Trip";
-  document.getElementById("tripSubmitBtn").textContent = "Update Trip";
-  document.getElementById("tripCancelBtn").style.display = "inline-block";
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function cancelTripEdit(){
-  document.getElementById("tripEditId").value = "";
-  ["tripStart","tripEnd","companyLoc","companyReached","loadedTime","unloadReached","unloadTime","tripNotes","odoStart","odoEnd","distance"].forEach(id => document.getElementById(id).value = "");
-  document.getElementById("tripStatus").value = "completed";
-  document.getElementById("tripFormTitle").textContent = "➕ Add Trip";
-  document.getElementById("tripSubmitBtn").textContent = "Add Trip";
-  document.getElementById("tripCancelBtn").style.display = "none";
+  openEndModal(id);
 }
 
 async function delTrip(id){
@@ -773,7 +895,6 @@ function updateStats(){
   document.getElementById("statDrivers").textContent = drivers.length;
   document.getElementById("statOngoing").textContent = trips.filter(t => t.trip_status === "ongoing").length;
   document.getElementById("statCompleted").textContent = trips.filter(t => t.trip_status === "completed").length;
-  document.getElementById("statCancelled").textContent = trips.filter(t => t.trip_status === "cancelled").length;
   const km = trips.reduce((s, t) => {
     if (t.odometer_start != null && t.odometer_end != null) s += (t.odometer_end - t.odometer_start);
     return s;
@@ -926,21 +1047,22 @@ function exportExcel(){
         "Driver": d ? d.driver_name : "",
         "Driver Type": d ? d.driver_type : "",
         "Status": r.trip_status,
-        "Trip Start": r.trip_start,
-        "Trip End": r.trip_end,
+        "Trip Start": r.trip_start || "",
+        "Start Time": r.start_time || "",
         "Odo Start": r.odometer_start ?? "",
+        "Company": r.company_location || "",
+        "Company Reached": r.company_reached_location || "",
+        "Loaded Time": r.company_loaded_time || "",
+        "Out Time": r.company_out_time || "",
+        "Destination": r.destination_reached_place || "",
+        "Unload Time": r.unloading_time || "",
         "Odo End": r.odometer_end ?? "",
         "Distance km": (r.odometer_start != null && r.odometer_end != null) ? (r.odometer_end - r.odometer_start) : "",
-        "Company Location": r.company_location || "",
-        "Company Reached Location": r.company_reached_location || "",
-        "Company Loaded Time": r.company_loaded_time || "",
-        "Unloading Point Reached Time": r.unloading_point_reached_time || "",
-        "Unloading Time": r.unloading_time || "",
+        "Trip End": r.trip_end || "",
         "Notes": r.notes || ""
       };
     });
     const ws = XLSX.utils.json_to_sheet(sheetRows);
-    ws["!cols"] = [{wch:12},{wch:18},{wch:12},{wch:12},{wch:18},{wch:18},{wch:10},{wch:10},{wch:10},{wch:22},{wch:22},{wch:18},{wch:26},{wch:18},{wch:30}];
     XLSX.utils.book_append_sheet(wb, ws, String(vno).slice(0, 31));
   });
 
@@ -970,8 +1092,6 @@ function exportPDF(){
   const title = "Vehicle Trip Report" + (m ? " — " + m : " — All");
   doc.setFontSize(14);
   doc.text(title, 30, 30);
-  doc.setFontSize(10);
-  doc.text("Generated: " + new Date().toLocaleString(), 30, 46);
 
   const byVehicle = {};
   rows.forEach(r => {
@@ -986,7 +1106,7 @@ function exportPDF(){
     return a.localeCompare(b);
   });
 
-  let y = 70;
+  let y = 60;
   order.forEach((vno, idx) => {
     if (idx > 0) { doc.addPage(); y = 40; }
     doc.setFontSize(12);
@@ -998,15 +1118,14 @@ function exportPDF(){
       const dist = (r.odometer_start != null && r.odometer_end != null) ? (r.odometer_end - r.odometer_start).toFixed(1) : "";
       return [
         r.trip_date, d ? d.driver_name : "", r.trip_status,
-        r.trip_start, r.trip_end,
-        r.odometer_start ?? "", r.odometer_end ?? "", dist,
-        r.company_location || "", r.notes || ""
+        r.trip_start, r.trip_end, r.odometer_start ?? "", r.odometer_end ?? "", dist,
+        r.company_location || "", r.unloading_time || ""
       ];
     });
 
     doc.autoTable({
       startY: y,
-      head: [["Date","Driver","Status","Trip Start","Trip End","Odo Start","Odo End","Dist","Company","Notes"]],
+      head: [["Date","Driver","Status","Start","End","Odo S","Odo E","Dist","Company","Unload"]],
       body,
       styles: { fontSize: 7, cellPadding: 3 },
       headStyles: { fillColor: [37, 99, 235] },
@@ -1015,35 +1134,12 @@ function exportPDF(){
     y = doc.lastAutoTable.finalY + 20;
   });
 
-  doc.addPage();
-  doc.setFontSize(12);
-  doc.text("Summary", 30, 40);
-  const summaryBody = vehicles.map(v => {
-    const ts = rows.filter(t => t.vehicle_id === v.id);
-    const km = ts.reduce((s, t) => (t.odometer_start != null && t.odometer_end != null) ? s + (t.odometer_end - t.odometer_start) : s, 0);
-    return [v.vehicle_no, ts.length,
-            ts.filter(t => t.trip_status === "ongoing").length,
-            ts.filter(t => t.trip_status === "completed").length,
-            ts.filter(t => t.trip_status === "cancelled").length,
-            km.toFixed(1)];
-  });
-  doc.autoTable({
-    startY: 55,
-    head: [["Vehicle","Total","Ongoing","Completed","Cancelled","Total KM"]],
-    body: summaryBody,
-    styles: { fontSize: 8, cellPadding: 4 },
-    headStyles: { fillColor: [37, 99, 235] },
-    margin: { left: 30, right: 30 }
-  });
-
   doc.save(`trips_report_${m || "all"}.pdf`);
 }
 
 /* ================= USERS ================= */
 async function loadUsers(){
-  if (currentRole !== "admin" && currentRole !== "manager"){
-    alert("No permission"); return;
-  }
+  if (currentRole !== "admin" && currentRole !== "manager"){ alert("No permission"); return; }
   const { data, error } = await db.from("user_roles").select("*").order("email");
   if (error){ setStatus("Users error: " + error.message, false); return; }
   userRoles = data || [];
@@ -1061,10 +1157,7 @@ function renderUsersTable(){
       <td><span class="badge ${u.role}">${u.role}</span></td>
       <td>${u.status}</td>
       <td>${u.must_change_password ? "Yes" : "No"}</td>
-      <td>${canManage ? `
-        <button class="edit" onclick="resetPassword('${u.email}')">🔑 Reset</button>
-        ${isAdmin ? `<button class="danger" onclick="changeRole(${u.id})">Role</button>` : ""}
-      ` : "-"}</td>
+      <td>${canManage ? `<button class="edit" onclick="resetPassword('${u.email}')">🔑 Reset</button>` : "-"}</td>
     </tr>`;
   }).join("") || `<tr><td colspan="5" style="text-align:center;color:#94a3b8">No users</td></tr>`;
 }
@@ -1074,57 +1167,31 @@ async function createUserByAdmin(){
   const password = document.getElementById("newUserPassword").value;
   const role = document.getElementById("newUserRole").value;
   const msg = document.getElementById("userCreateMsg");
-
   if (!email || !password){ msg.textContent = "❌ Email & password required"; return; }
-
-  // Manager can only create staff
-  if (currentRole === "manager" && role !== "staff"){
-    msg.textContent = "❌ Manager can only create staff"; return;
-  }
+  if (currentRole === "manager" && role !== "staff"){ msg.textContent = "❌ Manager can only create staff"; return; }
 
   const { data, error } = await db.auth.signUp({ email, password });
   if (error){ msg.textContent = "❌ " + error.message; return; }
 
-  // Add to user_roles
   const { error: roleErr } = await db.from("user_roles").insert({
-    user_id: data.user.id,
-    email,
-    role,
-    must_change_password: true,
-    status: "active",
+    user_id: data.user.id, email, role,
+    must_change_password: true, status: "active",
     created_by: (await db.auth.getUser()).data.user.email
   });
   if (roleErr){ msg.textContent = "❌ Role assign error: " + roleErr.message; return; }
-
-  msg.textContent = "✅ User created — first login lo password change cheyyali";
+  msg.textContent = "✅ User created";
   loadUsers();
 }
 
 async function resetPassword(email){
-  const newPwd = prompt("Enter new password for " + email);
-  if (!newPwd || newPwd.length < 6){ alert("Password min 6 chars"); return; }
-
-  // Supabase anon cannot reset password by email without service role.
-  // Workaround: update via admin RPC not available in client SDK.
-  // So we just set must_change_password flag; user will need to login with existing password or admin must use dashboard.
   const { error } = await db.from("user_roles").update({ must_change_password: true }).eq("email", email);
   if (error){ alert("❌ " + error.message); return; }
-  alert("✅ Flagged: user must change password on next login. (To set a new password now, use Supabase Dashboard → Authentication → Users.)");
-}
-
-async function changeRole(id){
-  const user = userRoles.find(u => u.id === id);
-  if (!user) return;
-  const newRole = prompt("Enter new role (admin/manager/staff/viewer):", user.role);
-  if (!["admin","manager","staff","viewer"].includes(newRole)){ alert("Invalid role"); return; }
-  const { error } = await db.from("user_roles").update({ role: newRole }).eq("id", id);
-  if (error){ alert("❌ " + error.message); return; }
-  loadUsers();
+  alert("✅ Flagged: user must change password on next login.");
 }
 
 /* ================= INIT ================= */
 async function init(){
-  document.getElementById("tripDate").value = new Date().toISOString().split("T")[0];
+  document.getElementById("stDate").value = new Date().toISOString().split("T")[0];
   await loadVehicles();
   await loadDrivers();
   await loadTrips();
