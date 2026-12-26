@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vehicle Trip Tracker — Roles & Access</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,sans-serif;background:#f4f6f8;padding:16px;color:#222}
+  h1{font-size:1.4rem;margin-bottom:12px}
+  h3{font-size:1rem;margin-bottom:8px;color:#334155}
+  .card{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  label{display:block;font-size:.8rem;margin:6px 0 3px;color:#555}
+  input,select,textarea{padding:8px;border:1px solid #cbd5e1;border-radius:6px;font-size:.95rem;width:100%;background:#fff;font-family:inherit}
+  button{background:#2563eb;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:.95rem;cursor:pointer;margin-top:10px}
+  button:hover{background:#1d4ed8}
+  button.sec{background:#64748b}
+  button.danger{background:#ef4444;padding:4px 8px;font-size:.75rem;margin:0}
+  button.edit{background:#f59e0b;padding:4px 8px;font-size:.75rem;margin:0}
+  button.small{padding:6px 10px;font-size:.8rem;margin-top:6px}
+  button.pdf{background:#dc2626}
+  table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:12px}
+  th,td{border:1px solid #e2e8f0;padding:6px;text-align:left}
+  th{background:#eef2ff;font-weight:600}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px}
+  .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .stat{flex:1;min-width:110px;background:#eef2ff;padding:10px;border-radius:8px;text-align:center}
+  .stat b{display:block;font-size:1.2rem;color:#2563eb}
+  .stat span{font-size:.75rem;color:#555}
+  @media(max-width:600px){.grid,.grid3,.grid4{grid-template-columns:1fr}}
+  .hint{font-size:.75rem;color:#64748b;margin-top:6px}
+  .status{font-size:.8rem;padding:6px 10px;border-radius:6px;margin-bottom:10px;display:inline-block}
+  .status.ok{background:#dcfce7;color:#166534}
+  .status.err{background:#fee2e2;color:#991b1b}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:.7rem;font-weight:600}
+  .badge.regular{background:#dbeafe;color:#1e40af}
+  .badge.acting{background:#fef3c7;color:#92400e}
+  .badge.ongoing{background:#fef3c7;color:#92400e}
+  .badge.completed{background:#dcfce7;color:#166534}
+  .badge.cancelled{background:#fee2e2;color:#991b1b}
+  .badge.admin{background:#e0e7ff;color:#3730a3}
+  .badge.manager{background:#dbeafe;color:#1e40af}
+  .badge.staff{background:#f1f5f9;color:#475569}
+  .badge.viewer{background:#f1f5f9;color:#475569}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .tab{padding:8px 14px;border-radius:6px;background:#e2e8f0;cursor:pointer;font-size:.85rem;font-weight:600}
+  .tab.active{background:#2563eb;color:#fff}
+  .panel{display:none}
+  .panel.active{display:block}
+  .login-box{max-width:400px;margin:60px auto;background:#fff;padding:24px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+  .chart-box{position:relative;height:300px;margin-top:16px}
+  .hidden{display:none}
+  .role-note{font-size:.8rem;color:#64748b;margin-left:8px}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen">
+  <div class="login-box">
+    <h1>🚚 Vehicle Trip Tracker</h1>
+    <p class="hint">Login to continue</p>
+    <label>Email</label>
+    <input id="loginEmail" type="email" placeholder="admin@company.com">
+    <label>Password</label>
+    <input id="loginPassword" type="password" placeholder="••••••••">
+    <button onclick="login()" style="width:100%">Login</button>
+    <div id="loginMsg" class="hint"></div>
+  </div>
+</div>
+
+<!-- FORCE PASSWORD CHANGE SCREEN -->
+<div id="forcePwdScreen" class="hidden">
+  <div class="login-box">
+    <h1>🔒 Change Password</h1>
+    <p class="hint">First login / Password reset. Kotha password set cheyyali.</p>
+    <label>New Password</label>
+    <input id="newPwd" type="password" placeholder="New password (min 6 chars)">
+    <label>Confirm New Password</label>
+    <input id="newPwd2" type="password" placeholder="Confirm password">
+    <button onclick="changeForcedPassword()" style="width:100%">Update Password</button>
+    <div id="forcePwdMsg" class="hint"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appScreen" class="hidden">
+
+<h1>🚚 Vehicle Trip Tracker</h1>
+<div id="status" class="status">Connected</div>
+<div class="hint">
+  <span id="userEmail"></span>
+  <span id="roleBadge" class="badge"></span>
+  <span class="role-note">— <a href="#" onclick="logout(); return false;">Logout</a></span>
+</div>
+
+<!-- Stats -->
+<div class="card">
+  <div class="stats">
+    <div class="stat"><b id="statTrips">0</b><span>Trips</span></div>
+    <div class="stat"><b id="statVehicles">0</b><span>Vehicles</span></div>
+    <div class="stat"><b id="statDrivers">0</b><span>Drivers</span></div>
+    <div class="stat"><b id="statOngoing">0</b><span>Ongoing</span></div>
+    <div class="stat"><b id="statCompleted">0</b><span>Completed</span></div>
+    <div class="stat"><b id="statCancelled">0</b><span>Cancelled</span></div>
+    <div class="stat"><b id="statKm">0</b><span>Total KM</span></div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('trips', this)">📋 Trips</div>
+  <div class="tab" onclick="switchTab('vehicles', this)">🚛 Vehicles</div>
+  <div class="tab" onclick="switchTab('drivers', this)">👤 Drivers</div>
+  <div class="tab" onclick="switchTab('reports', this)">📊 Reports</div>
+  <div class="tab" onclick="switchTab('charts', this)">📈 Charts</div>
+  <div class="tab" onclick="switchTab('import', this)">📤 Import CSV</div>
+  <div class="tab" onclick="switchTab('users', this)">👥 Users & Roles</div>
+</div>
+
+<!-- ========== TRIPS ========== -->
+<div class="panel active" id="panel-trips">
+
+  <div class="card" id="tripFormCard">
+    <h3 id="tripFormTitle">➕ Add Trip</h3>
+    <input type="hidden" id="tripEditId">
+    <div class="grid4">
+      <div><label>Vehicle</label><select id="tripVehicle"></select></div>
+      <div><label>Driver</label><select id="tripDriver"></select></div>
+      <div><label>Date</label><input id="tripDate" type="date"></div>
+      <div><label>Status</label>
+        <select id="tripStatus">
+          <option value="completed">Completed</option>
+          <option value="ongoing">Ongoing</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid3">
+      <div><label>Trip Start</label><input id="tripStart" placeholder="Start location"></div>
+      <div><label>Trip End</label><input id="tripEnd" placeholder="End location"></div>
+      <div><label>Company Location</label><input id="companyLoc"></div>
+    </div>
+    <div class="grid3">
+      <div><label>Company Reached Location</label><input id="companyReached"></div>
+      <div><label>Company Loaded Time</label><input id="loadedTime" placeholder="HH:MM"></div>
+      <div><label>Unloading Point Reached</label><input id="unloadReached" placeholder="HH:MM"></div>
+    </div>
+    <div class="grid4">
+      <div><label>Unloading Time</label><input id="unloadTime" placeholder="HH:MM"></div>
+      <div><label>Odometer Start (km)</label><input id="odoStart" type="number" step="0.1" oninput="calcDistance()"></div>
+      <div><label>Odometer End (km)</label><input id="odoEnd" type="number" step="0.1" oninput="calcDistance()"></div>
+      <div><label>Distance (km)</label><input id="distance" type="number" disabled placeholder="auto"></div>
+    </div>
+    <div class="grid3">
+      <div style="grid-column:span 3"><label>Notes / Remarks</label><input id="tripNotes" placeholder="Optional notes..."></div>
+    </div>
+    <button id="tripSubmitBtn" onclick="saveTrip()">Add Trip</button>
+    <button class="sec" id="tripCancelBtn" onclick="cancelTripEdit()" style="display:none">Cancel Edit</button>
+  </div>
+
+  <div class="card">
+    <h3>📥 Export</h3>
+    <div class="grid3">
+      <div><label>Month</label><input id="exportMonth" type="month"></div>
+      <div><label>&nbsp;</label><span style="font-size:.8rem;color:#64748b">Excel: Sheet 1 = 5803, others vehicle-wise</span></div>
+      <div><label>&nbsp;</label><span style="font-size:.8rem;color:#64748b">PDF: vehicle-wise sections</span></div>
+    </div>
+    <button onclick="exportExcel()">⬇ Download Excel</button>
+    <button class="pdf" onclick="exportPDF()">⬇ Download PDF</button>
+  </div>
+
+  <div class="card">
+    <h3>📋 Trips</h3>
+    <div class="grid4">
+      <div><label>Search</label><input id="searchBox" placeholder="Vehicle / Driver / Location / Notes" oninput="loadTrips()"></div>
+      <div><label>Filter Vehicle</label><select id="filterVehicle" onchange="loadTrips()"><option value="">All</option></select></div>
+      <div><label>From Date</label><input id="filterFrom" type="date" onchange="loadTrips()"></div>
+      <div><label>To Date</label><input id="filterTo" type="date" onchange="loadTrips()"></div>
+    </div>
+    <div class="grid4">
+      <div><label>Filter Driver</label><select id="filterDriver" onchange="loadTrips()"><option value="">All</option></select></div>
+      <div><label>Filter Status</label>
+        <select id="filterStatus" onchange="loadTrips()">
+          <option value="">All</option>
+          <option value="ongoing">Ongoing</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+      <div><label>Filter Month</label><input id="filterMonth" type="month" onchange="loadTrips()"></div>
+      <div><label>&nbsp;</label><button class="sec small" onclick="resetFilters()">Reset Filters</button></div>
+    </div>
+    <table>
+      <thead><tr>
+        <th>Date</th><th>Vehicle</th><th>Driver</th><th>Status</th><th>Trip Start</th><th>Trip End</th>
+        <th>Odo Start</th><th>Odo End</th><th>Dist (km)</th>
+        <th>Company</th><th>Loaded</th><th>Unload Reached</th><th>Unload Time</th><th>Notes</th><th id="thActions">Actions</th>
+      </tr></thead>
+      <tbody id="tripTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ========== VEHICLES ========== -->
+<div class="panel" id="panel-vehicles">
+  <div class="card" id="vehFormCard">
+    <h3 id="vehFormTitle">➕ Add Vehicle</h3>
+    <input type="hidden" id="vehEditId">
+    <div class="grid">
+      <div><label>Vehicle No</label><input id="vehNo" placeholder="e.g. 5821"></div>
+      <div><label>Vehicle Name (optional)</label><input id="vehName" placeholder="e.g. Lorry AP01AB1234"></div>
+    </div>
+    <button id="vehSubmitBtn" onclick="saveVehicle()">Add Vehicle</button>
+    <button class="sec" id="vehCancelBtn" onclick="cancelVehicleEdit()" style="display:none">Cancel Edit</button>
+  </div>
+  <div class="card">
+    <h3>🚛 Vehicles</h3>
+    <table><thead><tr><th>Vehicle No</th><th>Name</th><th id="thVehActions">Actions</th></tr></thead>
+      <tbody id="vehTable"></tbody></table>
+  </div>
+</div>
+
+<!-- ========== DRIVERS ========== -->
+<div class="panel" id="panel-drivers">
+  <div class="card" id="drvFormCard">
+    <h3 id="drvFormTitle">➕ Add Driver</h3>
+    <input type="hidden" id="drvEditId">
+    <div class="grid3">
+      <div><label>Driver Name</label><input id="drvName"></div>
+      <div><label>Phone</label><input id="drvPhone"></div>
+      <div><label>Type</label>
+        <select id="drvType">
+          <option value="regular">Regular</option>
+          <option value="acting">Acting</option>
+        </select>
+      </div>
+    </div>
+    <button id="drvSubmitBtn" onclick="saveDriver()">Add Driver</button>
+    <button class="sec" id="drvCancelBtn" onclick="cancelDriverEdit()" style="display:none">Cancel Edit</button>
+  </div>
+  <div class="card">
+    <h3>👤 Drivers</h3>
+    <table><thead><tr><th>Name</th><th>Phone</th><th>Type</th><th id="thDrvActions">Actions</th></tr></thead>
+      <tbody id="drvTable"></tbody></table>
+  </div>
+</div>
+
+<!-- ========== REPORTS ========== -->
+<div class="panel" id="panel-reports">
+  <div class="card">
+    <h3>📊 Vehicle-wise Report</h3>
+    <table>
+      <thead><tr><th>Vehicle</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
+      <tbody id="reportVehicle"></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>👤 Driver-wise Report</h3>
+    <table>
+      <thead><tr><th>Driver</th><th>Type</th><th>Total Trips</th><th>Ongoing</th><th>Completed</th><th>Cancelled</th><th>Total KM</th></tr></thead>
+      <tbody id="reportDriver"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ========== CHARTS ========== -->
+<div class="panel" id="panel-charts">
+  <div class="card"><h3>📈 Trips per Vehicle</h3><div class="chart-box"><canvas id="chartVehicle"></canvas></div></div>
+  <div class="card"><h3>📈 Trips per Driver</h3><div class="chart-box"><canvas id="chartDriver"></canvas></div></div>
+  <div class="card"><h3>📈 Trips by Status</h3><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
+</div>
+
+<!-- ========== IMPORT ========== -->
+<div class="panel" id="panel-import">
+  <div class="card" id="importCard">
+    <h3>📤 Import Trips from CSV</h3>
+    <p class="hint">CSV columns (header row):<br>
+      <code>vehicle_no,trip_date,trip_start,trip_end,driver_name,company_location,company_reached_location,company_loaded_time,unloading_point_reached_time,unloading_time,trip_status,notes,odometer_start,odometer_end</code>
+    </p>
+    <input type="file" id="csvFile" accept=".csv" style="margin-top:10px">
+    <button onclick="importCSV()">Import CSV</button>
+    <div id="csvMsg" class="hint"></div>
+  </div>
+</div>
+
+<!-- ========== USERS & ROLES ========== -->
+<div class="panel" id="panel-users">
+  <div class="card" id="userCreateCard">
+    <h3>➕ Create User</h3>
+    <div class="grid3">
+      <div><label>Email</label><input id="newUserEmail" type="email" placeholder="user@company.com"></div>
+      <div><label>Password</label><input id="newUserPassword" type="password" placeholder="Temp password"></div>
+      <div><label>Role</label>
+        <select id="newUserRole">
+          <option value="staff">Staff</option>
+          <option value="manager">Manager</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+    </div>
+    <button onclick="createUserByAdmin()">Create User</button>
+    <div id="userCreateMsg" class="hint"></div>
+    <p class="hint" style="margin-top:8px">Note: New user ki first login lo password change cheyyali ani force avutundi.</p>
+  </div>
+
+  <div class="card">
+    <h3>👥 Users List</h3>
+    <table>
+      <thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Must Change Pwd</th><th>Actions</th></tr></thead>
+      <tbody id="usersTable"></tbody>
+    </table>
+  </div>
+</div>
+
+</div><!-- /appScreen -->
+
+<script>
+// ====== CONFIG ======
+const SUPABASE_URL = "https://yjgpcgogheqzvzftevgb.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_TVHZiOlyu5lCNko61VHa3A_lZB6x6dR";
+// ====================
+
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let vehicles = [], drivers = [], trips = [], userRoles = [];
+let charts = {};
+let currentRole = "viewer";
+let mustChangePwd = false;
+
+function setStatus(msg, ok){
+  const el = document.getElementById("status");
+  if (!el) return;
+  el.textContent = msg;
+  el.className = "status " + (ok ? "ok" : "err");
+}
+
+/* ================= AUTH ================= */
+async function login(){
+  const email = document.getElementById("loginEmail").value.trim();
+  const password = document.getElementById("loginPassword").value;
+  const { error } = await db.auth.signInWithPassword({ email, password });
+  if (error){ document.getElementById("loginMsg").textContent = "❌ " + error.message; return; }
+  document.getElementById("loginMsg").textContent = "";
+  checkSessionAndShow();
+}
+
+async function logout(){
+  await db.auth.signOut();
+  location.reload();
+}
+
+async function checkSessionAndShow(){
+  const { data } = await db.auth.getUser();
+  if (!data.user) return;
+
+  // Fetch flags from DB
+  const { data: flags, error } = await db.rpc("get_my_flags");
+  if (error) console.warn(error);
+
+  currentRole = flags?.role || "viewer";
+  mustChangePwd = flags?.must_change_password === true;
+  const status = flags?.status || "active";
+
+  if (status !== "active"){
+    alert("Account inactive. Contact admin.");
+    await db.auth.signOut();
+    location.reload();
+    return;
+  }
+
+  if (mustChangePwd){
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("forcePwdScreen").classList.remove("hidden");
+    return;
+  }
+
+  document.getElementById("loginScreen").style.display = "none";
+  document.getElementById("forcePwdScreen").classList.add("hidden");
+  document.getElementById("appScreen").classList.remove("hidden");
+  document.getElementById("userEmail").textContent = data.user.email;
+  const rb = document.getElementById("roleBadge");
+  rb.textContent = currentRole;
+  rb.className = "badge " + currentRole;
+
+  applyRoleUI();
+  await init();
+}
+
+async function changeForcedPassword(){
+  const p1 = document.getElementById("newPwd").value;
+  const p2 = document.getElementById("newPwd2").value;
+  const msg = document.getElementById("forcePwdMsg");
+  if (p1.length < 6){ msg.textContent = "❌ Password min 6 chars"; return; }
+  if (p1 !== p2){ msg.textContent = "❌ Passwords mismatch"; return; }
+
+  const { error } = await db.auth.updateUser({ password: p1 });
+  if (error){ msg.textContent = "❌ " + error.message; return; }
+
+  // Set must_change_password = false
+  const { data } = await db.auth.getUser();
+  await db.from("user_roles").update({ must_change_password: false }).eq("user_id", data.user.id);
+
+  msg.textContent = "✅ Password updated. Redirecting...";
+  setTimeout(() => {
+    document.getElementById("forcePwdScreen").classList.add("hidden");
+    checkSessionAndShow();
+  }, 1000);
+}
+
+/* ================= ROLE UI ================= */
+function applyRoleUI(){
+  const isAdmin = currentRole === "admin";
+  const isManager = currentRole === "manager";
+  const isStaff = currentRole === "staff";
+
+  // Users tab: admin and manager only
+  document.querySelectorAll(".tab").forEach(t => {
+    if (t.textContent.includes("Users") && !(isAdmin || isManager)){
+      t.style.display = "none";
+    }
+  });
+
+  // Forms visibility based on role
+  document.getElementById("tripFormCard").style.display = (isAdmin || isManager) ? "" : "none";
+  document.getElementById("vehFormCard").style.display = (isAdmin || isManager) ? "" : "none";
+  document.getElementById("drvFormCard").style.display = (isAdmin || isManager) ? "" : "none";
+  document.getElementById("importCard").style.display = (isAdmin || isManager) ? "" : "none";
+  document.getElementById("userCreateCard").style.display = isAdmin ? "" : "none";
+
+  // Actions columns
+  const canEdit = isAdmin || isManager;
+  document.getElementById("thActions").style.display = canEdit ? "" : "none";
+  document.getElementById("thVehActions").style.display = canEdit ? "" : "none";
+  document.getElementById("thDrvActions").style.display = canEdit ? "" : "none";
+
+  // Staff can view only, managers can manage trips/vehicles/drivers, but user management: admin all, manager create staff only
+}
+
+/* ================= TABS ================= */
+function switchTab(name, el){
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("panel-" + name).classList.add("active");
+  el.classList.add("active");
+  if (name === "reports") renderReports();
+  if (name === "charts") renderCharts();
+  if (name === "users") loadUsers();
+}
+
+/* ================= VEHICLES ================= */
+async function loadVehicles(){
+  const { data, error } = await db.from("vehicles").select("*").order("vehicle_no");
+  if (error){ setStatus("Vehicles error: " + error.message, false); return; }
+  vehicles = data || [];
+  renderVehicleTable();
+  populateVehicleDropdowns();
+}
+
+function renderVehicleTable(){
+  const canEdit = currentRole === "admin" || currentRole === "manager";
+  const tb = document.getElementById("vehTable");
+  tb.innerHTML = vehicles.map(v => `<tr>
+    <td><b>${v.vehicle_no}</b></td>
+    <td>${v.vehicle_name || ""}</td>
+    ${canEdit ? `<td>
+      <button class="edit" onclick="editVehicle(${v.id})">✎</button>
+      <button class="danger" onclick="delVehicle(${v.id})">✕</button>
+    </td>` : `<td></td>`}
+  </tr>`).join("") || `<tr><td colspan="3" style="text-align:center;color:#94a3b8">No vehicles</td></tr>`;
+}
+
+function populateVehicleDropdowns(){
+  const opts = vehicles.map(v => `<option value="${v.id}">${v.vehicle_no}${v.vehicle_name ? " — " + v.vehicle_name : ""}</option>`).join("");
+  document.getElementById("tripVehicle").innerHTML = opts;
+  document.getElementById("filterVehicle").innerHTML = `<option value="">All</option>` + opts;
+}
+
+async function saveVehicle(){
+  const id = document.getElementById("vehEditId").value;
+  const payload = {
+    vehicle_no: document.getElementById("vehNo").value.trim(),
+    vehicle_name: document.getElementById("vehName").value.trim()
+  };
+  if (!payload.vehicle_no){ alert("⚠️ Vehicle No required"); return; }
+  let error;
+  if (id) ({ error } = await db.from("vehicles").update(payload).eq("id", id));
+  else    ({ error } = await db.from("vehicles").insert(payload));
+  if (error){ alert("❌ " + error.message); return; }
+  cancelVehicleEdit();
+  await loadVehicles();
+  alert(id ? "✅ Vehicle updated" : "✅ Vehicle added");
+}
+
+function editVehicle(id){
+  const v = vehicles.find(x => x.id === id);
+  if (!v) return;
+  document.getElementById("vehEditId").value = id;
+  document.getElementById("vehNo").value = v.vehicle_no;
+  document.getElementById("vehName").value = v.vehicle_name || "";
+  document.getElementById("vehFormTitle").textContent = "✎ Edit Vehicle";
+  document.getElementById("vehSubmitBtn").textContent = "Update Vehicle";
+  document.getElementById("vehCancelBtn").style.display = "inline-block";
+}
+
+function cancelVehicleEdit(){
+  document.getElementById("vehEditId").value = "";
+  document.getElementById("vehNo").value = "";
+  document.getElementById("vehName").value = "";
+  document.getElementById("vehFormTitle").textContent = "➕ Add Vehicle";
+  document.getElementById("vehSubmitBtn").textContent = "Add Vehicle";
+  document.getElementById("vehCancelBtn").style.display = "none";
+}
+
+async function delVehicle(id){
+  if (!confirm("Delete this vehicle?")) return;
+  const { error } = await db.from("vehicles").delete().eq("id", id);
+  if (error){ alert("❌ " + error.message); return; }
+  await loadVehicles();
+  await loadTrips();
+}
+
+/* ================= DRIVERS ================= */
+async function loadDrivers(){
+  const { data, error } = await db.from("drivers").select("*").order("driver_name");
+  if (error){ setStatus("Drivers error: " + error.message, false); return; }
+  drivers = data || [];
+  renderDriverTable();
+  populateDriverDropdowns();
+}
+
+function renderDriverTable(){
+  const canEdit = currentRole === "admin" || currentRole === "manager";
+  const tb = document.getElementById("drvTable");
+  tb.innerHTML = drivers.map(d => `<tr>
+    <td><b>${d.driver_name}</b></td>
+    <td>${d.phone || ""}</td>
+    <td><span class="badge ${d.driver_type}">${d.driver_type}</span></td>
+    ${canEdit ? `<td>
+      <button class="edit" onclick="editDriver(${d.id})">✎</button>
+      <button class="danger" onclick="delDriver(${d.id})">✕</button>
+    </td>` : `<td></td>`}
+  </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:#94a3b8">No drivers</td></tr>`;
+}
+
+function populateDriverDropdowns(){
+  const opts = drivers.map(d => `<option value="${d.id}">${d.driver_name} (${d.driver_type})</option>`).join("");
+  document.getElementById("tripDriver").innerHTML = opts;
+  document.getElementById("filterDriver").innerHTML = `<option value="">All</option>` + opts;
+}
+
+async function saveDriver(){
+  const id = document.getElementById("drvEditId").value;
+  const payload = {
+    driver_name: document.getElementById("drvName").value.trim(),
+    phone: document.getElementById("drvPhone").value.trim(),
+    driver_type: document.getElementById("drvType").value
+  };
+  if (!payload.driver_name){ alert("⚠️ Driver Name required"); return; }
+  let error;
+  if (id) ({ error } = await db.from("drivers").update(payload).eq("id", id));
+  else    ({ error } = await db.from("drivers").insert(payload));
+  if (error){ alert("❌ " + error.message); return; }
+  cancelDriverEdit();
+  await loadDrivers();
+  alert(id ? "✅ Driver updated" : "✅ Driver added");
+}
+
+function editDriver(id){
+  const d = drivers.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById("drvEditId").value = id;
+  document.getElementById("drvName").value = d.driver_name;
+  document.getElementById("drvPhone").value = d.phone || "";
+  document.getElementById("drvType").value = d.driver_type;
+  document.getElementById("drvFormTitle").textContent = "✎ Edit Driver";
+  document.getElementById("drvSubmitBtn").textContent = "Update Driver";
+  document.getElementById("drvCancelBtn").style.display = "inline-block";
+}
+
+function cancelDriverEdit(){
+  document.getElementById("drvEditId").value = "";
+  document.getElementById("drvName").value = "";
+  document.getElementById("drvPhone").value = "";
+  document.getElementById("drvType").value = "regular";
+  document.getElementById("drvFormTitle").textContent = "➕ Add Driver";
+  document.getElementById("drvSubmitBtn").textContent = "Add Driver";
+  document.getElementById("drvCancelBtn").style.display = "none";
+}
+
+async function delDriver(id){
+  if (!confirm("Delete this driver?")) return;
+  const { error } = await db.from("drivers").delete().eq("id", id);
+  if (error){ alert("❌ " + error.message); return; }
+  await loadDrivers();
+  await loadTrips();
+}
+
+/* ================= ODOMETER ================= */
+function calcDistance(){
+  const s = parseFloat(document.getElementById("odoStart").value);
+  const e = parseFloat(document.getElementById("odoEnd").value);
+  const d = (isFinite(s) && isFinite(e) && e >= s) ? (e - s) : "";
+  document.getElementById("distance").value = d;
+}
+
+/* ================= TRIPS ================= */
+async function loadTrips(){
+  const fv = document.getElementById("filterVehicle").value;
+  const fd = document.getElementById("filterDriver").value;
+  const ff = document.getElementById("filterFrom").value;
+  const ft = document.getElementById("filterTo").value;
+  const fm = document.getElementById("filterMonth").value;
+  const fs = document.getElementById("filterStatus").value;
+  const q = document.getElementById("searchBox").value.trim().toLowerCase();
+
+  let query = db.from("trips").select("*").order("trip_date", { ascending: false });
+  if (fv) query = query.eq("vehicle_id", fv);
+  if (fd) query = query.eq("driver_id", fd);
+  if (fs) query = query.eq("trip_status", fs);
+  if (ff) query = query.gte("trip_date", ff);
+  if (ft) query = query.lte("trip_date", ft);
+  if (fm) query = query.like("trip_date", fm + "%");
+
+  const { data, error } = await query;
+  if (error){ setStatus("Trips error: " + error.message, false); return; }
+
+  let all = data || [];
+  if (q){
+    all = all.filter(t => {
+      const v = vehicles.find(x => x.id === t.vehicle_id);
+      const d = drivers.find(x => x.id === t.driver_id);
+      return [v?.vehicle_no, v?.vehicle_name, d?.driver_name, t.trip_start, t.trip_end,
+              t.company_location, t.company_reached_location, t.notes]
+             .filter(Boolean).join(" ").toLowerCase().includes(q);
+    });
+  }
+
+  trips = all;
+  renderTripTable();
+  updateStats();
+}
+
+function renderTripTable(){
+  const canEdit = currentRole === "admin" || currentRole === "manager";
+  const tb = document.getElementById("tripTable");
+  if (trips.length === 0){
+    tb.innerHTML = `<tr><td colspan="15" style="text-align:center;color:#94a3b8">No trips</td></tr>`;
+    return;
+  }
+  tb.innerHTML = trips.map(t => {
+    const v = vehicles.find(x => x.id === t.vehicle_id);
+    const d = drivers.find(x => x.id === t.driver_id);
+    const dist = (t.odometer_start != null && t.odometer_end != null)
+                 ? (t.odometer_end - t.odometer_start).toFixed(1) : "";
+    return `<tr>
+      <td>${t.trip_date}</td>
+      <td><b>${v ? v.vehicle_no : "(deleted)"}</b></td>
+      <td>${d ? d.driver_name + " " + (d.driver_type === "acting" ? "⭐" : "") : "(deleted)"}</td>
+      <td><span class="badge ${t.trip_status}">${t.trip_status}</span></td>
+      <td>${t.trip_start}</td>
+      <td>${t.trip_end}</td>
+      <td>${t.odometer_start ?? ""}</td>
+      <td>${t.odometer_end ?? ""}</td>
+      <td><b>${dist}</b></td>
+      <td>${t.company_location || ""}</td>
+      <td>${t.company_loaded_time || ""}</td>
+      <td>${t.unloading_point_reached_time || ""}</td>
+      <td>${t.unloading_time || ""}</td>
+      <td>${t.notes || ""}</td>
+      ${canEdit ? `<td>
+        <button class="edit" onclick="editTrip(${t.id})">✎</button>
+        <button class="danger" onclick="delTrip(${t.id})">✕</button>
+      </td>` : `<td></td>`}
+    </tr>`;
+  }).join("");
+}
+
+async function saveTrip(){
+  const id = document.getElementById("tripEditId").value;
+  const payload = {
+    vehicle_id: document.getElementById("tripVehicle").value || null,
+    driver_id: document.getElementById("tripDriver").value || null,
+    trip_date: document.getElementById("tripDate").value,
+    trip_start: document.getElementById("tripStart").value.trim(),
+    trip_end: document.getElementById("tripEnd").value.trim(),
+    company_location: document.getElementById("companyLoc").value.trim(),
+    company_reached_location: document.getElementById("companyReached").value.trim(),
+    company_loaded_time: document.getElementById("loadedTime").value.trim(),
+    unloading_point_reached_time: document.getElementById("unloadReached").value.trim(),
+    unloading_time: document.getElementById("unloadTime").value.trim(),
+    trip_status: document.getElementById("tripStatus").value,
+    notes: document.getElementById("tripNotes").value.trim(),
+    odometer_start: document.getElementById("odoStart").value === "" ? null : parseFloat(document.getElementById("odoStart").value),
+    odometer_end: document.getElementById("odoEnd").value === "" ? null : parseFloat(document.getElementById("odoEnd").value)
+  };
+  if (!payload.vehicle_id || !payload.trip_date || !payload.trip_start || !payload.trip_end){
+    alert("⚠️ Vehicle, Date, Trip Start, Trip End required");
+    return;
+  }
+  if (payload.odometer_start != null && payload.odometer_end != null &&
+      payload.odometer_end < payload.odometer_start){
+    alert("⚠️ Odometer End must be >= Odometer Start");
+    return;
+  }
+  let error;
+  if (id) ({ error } = await db.from("trips").update(payload).eq("id", id));
+  else    ({ error } = await db.from("trips").insert(payload));
+  if (error){ alert("❌ " + error.message); return; }
+  cancelTripEdit();
+  await loadTrips();
+  alert(id ? "✅ Trip updated" : "✅ Trip added");
+}
+
+function editTrip(id){
+  const t = trips.find(x => x.id === id);
+  if (!t) return;
+  document.getElementById("tripEditId").value = id;
+  document.getElementById("tripVehicle").value = t.vehicle_id || "";
+  document.getElementById("tripDriver").value = t.driver_id || "";
+  document.getElementById("tripDate").value = t.trip_date;
+  document.getElementById("tripStart").value = t.trip_start;
+  document.getElementById("tripEnd").value = t.trip_end;
+  document.getElementById("companyLoc").value = t.company_location || "";
+  document.getElementById("companyReached").value = t.company_reached_location || "";
+  document.getElementById("loadedTime").value = t.company_loaded_time || "";
+  document.getElementById("unloadReached").value = t.unloading_point_reached_time || "";
+  document.getElementById("unloadTime").value = t.unloading_time || "";
+  document.getElementById("tripStatus").value = t.trip_status || "completed";
+  document.getElementById("tripNotes").value = t.notes || "";
+  document.getElementById("odoStart").value = t.odometer_start ?? "";
+  document.getElementById("odoEnd").value = t.odometer_end ?? "";
+  calcDistance();
+  document.getElementById("tripFormTitle").textContent = "✎ Edit Trip";
+  document.getElementById("tripSubmitBtn").textContent = "Update Trip";
+  document.getElementById("tripCancelBtn").style.display = "inline-block";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function cancelTripEdit(){
+  document.getElementById("tripEditId").value = "";
+  ["tripStart","tripEnd","companyLoc","companyReached","loadedTime","unloadReached","unloadTime","tripNotes","odoStart","odoEnd","distance"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("tripStatus").value = "completed";
+  document.getElementById("tripFormTitle").textContent = "➕ Add Trip";
+  document.getElementById("tripSubmitBtn").textContent = "Add Trip";
+  document.getElementById("tripCancelBtn").style.display = "none";
+}
+
+async function delTrip(id){
+  if (!confirm("Delete this trip?")) return;
+  const { error } = await db.from("trips").delete().eq("id", id);
+  if (error){ alert("❌ " + error.message); return; }
+  await loadTrips();
+}
+
+function resetFilters(){
+  ["filterVehicle","filterDriver","filterStatus","filterFrom","filterTo","filterMonth","searchBox"].forEach(id => document.getElementById(id).value = "");
+  loadTrips();
+}
+
+/* ================= STATS ================= */
+function updateStats(){
+  document.getElementById("statTrips").textContent = trips.length;
+  document.getElementById("statVehicles").textContent = vehicles.length;
+  document.getElementById("statDrivers").textContent = drivers.length;
+  document.getElementById("statOngoing").textContent = trips.filter(t => t.trip_status === "ongoing").length;
+  document.getElementById("statCompleted").textContent = trips.filter(t => t.trip_status === "completed").length;
+  document.getElementById("statCancelled").textContent = trips.filter(t => t.trip_status === "cancelled").length;
+  const km = trips.reduce((s, t) => {
+    if (t.odometer_start != null && t.odometer_end != null) s += (t.odometer_end - t.odometer_start);
+    return s;
+  }, 0);
+  document.getElementById("statKm").textContent = km.toFixed(1);
+}
+
+/* ================= REPORTS ================= */
+function renderReports(){
+  const vehRows = vehicles.map(v => {
+    const ts = trips.filter(t => t.vehicle_id === v.id);
+    const km = ts.reduce((s, t) => (t.odometer_start != null && t.odometer_end != null) ? s + (t.odometer_end - t.odometer_start) : s, 0);
+    return { name: v.vehicle_no + (v.vehicle_name ? " — " + v.vehicle_name : ""),
+             total: ts.length,
+             ongoing: ts.filter(t => t.trip_status === "ongoing").length,
+             completed: ts.filter(t => t.trip_status === "completed").length,
+             cancelled: ts.filter(t => t.trip_status === "cancelled").length,
+             km: km.toFixed(1) };
+  });
+  document.getElementById("reportVehicle").innerHTML = vehRows.map(r => `<tr>
+    <td><b>${r.name}</b></td><td>${r.total}</td><td>${r.ongoing}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
+  </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#94a3b8">No data</td></tr>`;
+
+  const drvRows = drivers.map(d => {
+    const ts = trips.filter(t => t.driver_id === d.id);
+    const km = ts.reduce((s, t) => (t.odometer_start != null && t.odometer_end != null) ? s + (t.odometer_end - t.odometer_start) : s, 0);
+    return { name: d.driver_name, type: d.driver_type,
+             total: ts.length,
+             ongoing: ts.filter(t => t.trip_status === "ongoing").length,
+             completed: ts.filter(t => t.trip_status === "completed").length,
+             cancelled: ts.filter(t => t.trip_status === "cancelled").length,
+             km: km.toFixed(1) };
+  });
+  document.getElementById("reportDriver").innerHTML = drvRows.map(r => `<tr>
+    <td><b>${r.name}</b></td>
+    <td><span class="badge ${r.type}">${r.type}</span></td>
+    <td>${r.total}</td><td>${r.ongoing}</td><td>${r.completed}</td><td>${r.cancelled}</td><td>${r.km}</td>
+  </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#94a3b8">No data</td></tr>`;
+}
+
+/* ================= CHARTS ================= */
+function renderCharts(){
+  Object.values(charts).forEach(c => c && c.destroy());
+  charts = {};
+
+  charts.vehicle = new Chart(document.getElementById("chartVehicle"), {
+    type: "bar",
+    data: { labels: vehicles.map(v => v.vehicle_no),
+            datasets: [{ label: "Trips", data: vehicles.map(v => trips.filter(t => t.vehicle_id === v.id).length), backgroundColor: "#2563eb" }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+
+  charts.driver = new Chart(document.getElementById("chartDriver"), {
+    type: "bar",
+    data: { labels: drivers.map(d => d.driver_name),
+            datasets: [{ label: "Trips", data: drivers.map(d => trips.filter(t => t.driver_id === d.id).length), backgroundColor: "#f59e0b" }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+
+  const statusCounts = ["ongoing","completed","cancelled"].map(s => trips.filter(t => t.trip_status === s).length);
+  charts.status = new Chart(document.getElementById("chartStatus"), {
+    type: "pie",
+    data: { labels: ["Ongoing","Completed","Cancelled"],
+            datasets: [{ data: statusCounts, backgroundColor: ["#fef3c7","#dcfce7","#fee2e2"] }] },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+}
+
+/* ================= CSV IMPORT ================= */
+async function importCSV(){
+  const file = document.getElementById("csvFile").files[0];
+  if (!file){ alert("⚠️ Select a CSV file"); return; }
+  const text = await file.text();
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2){ alert("⚠️ CSV has no data rows"); return; }
+
+  const headers = lines[0].split(",").map(h => h.trim().toLowerCase());
+  const rows = lines.slice(1).map(l => {
+    const cols = l.split(",").map(c => c.trim());
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = cols[i] || "");
+    return obj;
+  });
+
+  const vMap = {}; vehicles.forEach(v => vMap[v.vehicle_no] = v.id);
+  const dMap = {}; drivers.forEach(d => dMap[d.driver_name.toLowerCase()] = d.id);
+
+  const toInsert = [];
+  const errors = [];
+
+  rows.forEach((r, i) => {
+    const vno = r.vehicle_no;
+    if (!vno || !r.trip_date || !r.trip_start || !r.trip_end){
+      errors.push("Row " + (i + 2) + ": missing required fields"); return;
+    }
+    const vid = vMap[vno];
+    if (!vid){ errors.push("Row " + (i + 2) + ": vehicle not found — " + vno); return; }
+    toInsert.push({
+      vehicle_id: vid,
+      driver_id: dMap[(r.driver_name || "").toLowerCase()] || null,
+      trip_date: r.trip_date,
+      trip_start: r.trip_start,
+      trip_end: r.trip_end,
+      company_location: r.company_location || "",
+      company_reached_location: r.company_reached_location || "",
+      company_loaded_time: r.company_loaded_time || "",
+      unloading_point_reached_time: r.unloading_point_reached_time || "",
+      unloading_time: r.unloading_time || "",
+      trip_status: r.trip_status || "completed",
+      notes: r.notes || "",
+      odometer_start: r.odometer_start ? parseFloat(r.odometer_start) : null,
+      odometer_end: r.odometer_end ? parseFloat(r.odometer_end) : null
+    });
+  });
+
+  const msg = document.getElementById("csvMsg");
+  if (toInsert.length === 0){ msg.textContent = "❌ No valid rows. " + errors.join("; "); return; }
+
+  const { error } = await db.from("trips").insert(toInsert);
+  if (error){ msg.textContent = "❌ " + error.message; return; }
+  msg.textContent = "✅ Imported " + toInsert.length + " trips" + (errors.length ? " (" + errors.length + " skipped)" : "");
+  await loadTrips();
+}
+
+/* ================= EXCEL EXPORT ================= */
+function exportExcel(){
+  const m = document.getElementById("exportMonth").value;
+  const rows = m ? trips.filter(t => t.trip_date.startsWith(m)) : trips;
+  if (rows.length === 0){ alert("⚠️ No data to export"); return; }
+
+  const byVehicle = {};
+  rows.forEach(r => {
+    const v = vehicles.find(x => x.id === r.vehicle_id);
+    const key = v ? v.vehicle_no : "(deleted)";
+    (byVehicle[key] = byVehicle[key] || []).push(r);
+  });
+
+  const order = Object.keys(byVehicle).sort((a, b) => {
+    if (a === "5803") return -1;
+    if (b === "5803") return 1;
+    return a.localeCompare(b);
+  });
+
+  const wb = XLSX.utils.book_new();
+  order.forEach(vno => {
+    const sheetRows = byVehicle[vno].map(r => {
+      const d = drivers.find(x => x.id === r.driver_id);
+      return {
+        "Date": r.trip_date,
+        "Driver": d ? d.driver_name : "",
+        "Driver Type": d ? d.driver_type : "",
+        "Status": r.trip_status,
+        "Trip Start": r.trip_start,
+        "Trip End": r.trip_end,
+        "Odo Start": r.odometer_start ?? "",
+        "Odo End": r.odometer_end ?? "",
+        "Distance km": (r.odometer_start != null && r.odometer_end != null) ? (r.odometer_end - r.odometer_start) : "",
+        "Company Location": r.company_location || "",
+        "Company Reached Location": r.company_reached_location || "",
+        "Company Loaded Time": r.company_loaded_time || "",
+        "Unloading Point Reached Time": r.unloading_point_reached_time || "",
+        "Unloading Time": r.unloading_time || "",
+        "Notes": r.notes || ""
+      };
+    });
+    const ws = XLSX.utils.json_to_sheet(sheetRows);
+    ws["!cols"] = [{wch:12},{wch:18},{wch:12},{wch:12},{wch:18},{wch:18},{wch:10},{wch:10},{wch:10},{wch:22},{wch:22},{wch:18},{wch:26},{wch:18},{wch:30}];
+    XLSX.utils.book_append_sheet(wb, ws, String(vno).slice(0, 31));
+  });
+
+  const reportRows = vehicles.map(v => {
+    const ts = rows.filter(t => t.vehicle_id === v.id);
+    const km = ts.reduce((s, t) => (t.odometer_start != null && t.odometer_end != null) ? s + (t.odometer_end - t.odometer_start) : s, 0);
+    return { "Vehicle": v.vehicle_no, "Total Trips": ts.length,
+             "Ongoing": ts.filter(t => t.trip_status === "ongoing").length,
+             "Completed": ts.filter(t => t.trip_status === "completed").length,
+             "Cancelled": ts.filter(t => t.trip_status === "cancelled").length,
+             "Total KM": +km.toFixed(1) };
+  });
+  const rws = XLSX.utils.json_to_sheet(reportRows);
+  XLSX.utils.book_append_sheet(wb, rws, "Summary");
+
+  XLSX.writeFile(wb, `trips_report_${m || "all"}.xlsx`);
+}
+
+/* ================= PDF EXPORT ================= */
+function exportPDF(){
+  const m = document.getElementById("exportMonth").value;
+  const rows = m ? trips.filter(t => t.trip_date.startsWith(m)) : trips;
+  if (rows.length === 0){ alert("⚠️ No data to export"); return; }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const title = "Vehicle Trip Report" + (m ? " — " + m : " — All");
+  doc.setFontSize(14);
+  doc.text(title, 30, 30);
+  doc.setFontSize(10);
+  doc.text("Generated: " + new Date().toLocaleString(), 30, 46);
+
+  const byVehicle = {};
+  rows.forEach(r => {
+    const v = vehicles.find(x => x.id === r.vehicle_id);
+    const key = v ? v.vehicle_no : "(deleted)";
+    (byVehicle[key] = byVehicle[key] || []).push(r);
+  });
+
+  const order = Object.keys(byVehicle).sort((a, b) => {
+    if (a === "5803") return -1;
+    if (b === "5803") return 1;
+    return a.localeCompare(b);
+  });
+
+  let y = 70;
+  order.forEach((vno, idx) => {
+    if (idx > 0) { doc.addPage(); y = 40; }
+    doc.setFontSize(12);
+    doc.text("Vehicle: " + vno, 30, y);
+    y += 10;
+
+    const body = byVehicle[vno].map(r => {
+      const d = drivers.find(x => x.id === r.driver_id);
+      const dist = (r.odometer_start != null && r.odometer_end != null) ? (r.odometer_end - r.odometer_start).toFixed(1) : "";
+      return [
+        r.trip_date, d ? d.driver_name : "", r.trip_status,
+        r.trip_start, r.trip_end,
+        r.odometer_start ?? "", r.odometer_end ?? "", dist,
+        r.company_location || "", r.notes || ""
+      ];
+    });
+
+    doc.autoTable({
+      startY: y,
+      head: [["Date","Driver","Status","Trip Start","Trip End","Odo Start","Odo End","Dist","Company","Notes"]],
+      body,
+      styles: { fontSize: 7, cellPadding: 3 },
+      headStyles: { fillColor: [37, 99, 235] },
+      margin: { left: 30, right: 30 }
+    });
+    y = doc.lastAutoTable.finalY + 20;
+  });
+
+  doc.addPage();
+  doc.setFontSize(12);
+  doc.text("Summary", 30, 40);
+  const summaryBody = vehicles.map(v => {
+    const ts = rows.filter(t => t.vehicle_id === v.id);
+    const km = ts.reduce((s, t) => (t.odometer_start != null && t.odometer_end != null) ? s + (t.odometer_end - t.odometer_start) : s, 0);
+    return [v.vehicle_no, ts.length,
+            ts.filter(t => t.trip_status === "ongoing").length,
+            ts.filter(t => t.trip_status === "completed").length,
+            ts.filter(t => t.trip_status === "cancelled").length,
+            km.toFixed(1)];
+  });
+  doc.autoTable({
+    startY: 55,
+    head: [["Vehicle","Total","Ongoing","Completed","Cancelled","Total KM"]],
+    body: summaryBody,
+    styles: { fontSize: 8, cellPadding: 4 },
+    headStyles: { fillColor: [37, 99, 235] },
+    margin: { left: 30, right: 30 }
+  });
+
+  doc.save(`trips_report_${m || "all"}.pdf`);
+}
+
+/* ================= USERS ================= */
+async function loadUsers(){
+  if (currentRole !== "admin" && currentRole !== "manager"){
+    alert("No permission"); return;
+  }
+  const { data, error } = await db.from("user_roles").select("*").order("email");
+  if (error){ setStatus("Users error: " + error.message, false); return; }
+  userRoles = data || [];
+  renderUsersTable();
+}
+
+function renderUsersTable(){
+  const isAdmin = currentRole === "admin";
+  const isManager = currentRole === "manager";
+  const tb = document.getElementById("usersTable");
+  tb.innerHTML = userRoles.map(u => {
+    const canManage = isAdmin || (isManager && u.role === "staff");
+    return `<tr>
+      <td>${u.email}</td>
+      <td><span class="badge ${u.role}">${u.role}</span></td>
+      <td>${u.status}</td>
+      <td>${u.must_change_password ? "Yes" : "No"}</td>
+      <td>${canManage ? `
+        <button class="edit" onclick="resetPassword('${u.email}')">🔑 Reset</button>
+        ${isAdmin ? `<button class="danger" onclick="changeRole(${u.id})">Role</button>` : ""}
+      ` : "-"}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="5" style="text-align:center;color:#94a3b8">No users</td></tr>`;
+}
+
+async function createUserByAdmin(){
+  const email = document.getElementById("newUserEmail").value.trim();
+  const password = document.getElementById("newUserPassword").value;
+  const role = document.getElementById("newUserRole").value;
+  const msg = document.getElementById("userCreateMsg");
+
+  if (!email || !password){ msg.textContent = "❌ Email & password required"; return; }
+
+  // Manager can only create staff
+  if (currentRole === "manager" && role !== "staff"){
+    msg.textContent = "❌ Manager can only create staff"; return;
+  }
+
+  const { data, error } = await db.auth.signUp({ email, password });
+  if (error){ msg.textContent = "❌ " + error.message; return; }
+
+  // Add to user_roles
+  const { error: roleErr } = await db.from("user_roles").insert({
+    user_id: data.user.id,
+    email,
+    role,
+    must_change_password: true,
+    status: "active",
+    created_by: (await db.auth.getUser()).data.user.email
+  });
+  if (roleErr){ msg.textContent = "❌ Role assign error: " + roleErr.message; return; }
+
+  msg.textContent = "✅ User created — first login lo password change cheyyali";
+  loadUsers();
+}
+
+async function resetPassword(email){
+  const newPwd = prompt("Enter new password for " + email);
+  if (!newPwd || newPwd.length < 6){ alert("Password min 6 chars"); return; }
+
+  // Supabase anon cannot reset password by email without service role.
+  // Workaround: update via admin RPC not available in client SDK.
+  // So we just set must_change_password flag; user will need to login with existing password or admin must use dashboard.
+  const { error } = await db.from("user_roles").update({ must_change_password: true }).eq("email", email);
+  if (error){ alert("❌ " + error.message); return; }
+  alert("✅ Flagged: user must change password on next login. (To set a new password now, use Supabase Dashboard → Authentication → Users.)");
+}
+
+async function changeRole(id){
+  const user = userRoles.find(u => u.id === id);
+  if (!user) return;
+  const newRole = prompt("Enter new role (admin/manager/staff/viewer):", user.role);
+  if (!["admin","manager","staff","viewer"].includes(newRole)){ alert("Invalid role"); return; }
+  const { error } = await db.from("user_roles").update({ role: newRole }).eq("id", id);
+  if (error){ alert("❌ " + error.message); return; }
+  loadUsers();
+}
+
+/* ================= INIT ================= */
+async function init(){
+  document.getElementById("tripDate").value = new Date().toISOString().split("T")[0];
+  await loadVehicles();
+  await loadDrivers();
+  await loadTrips();
+}
+
+db.auth.getSession().then(({ data }) => {
+  if (data.session) checkSessionAndShow();
+});
+</script>
+</body>
+</html>
