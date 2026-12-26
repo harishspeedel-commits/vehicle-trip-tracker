@@ -64,7 +64,6 @@
   .ongoing-card b{color:#92400e}
   .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:1000;padding:16px}
   .modal{background:#fff;border-radius:10px;padding:20px;max-width:800px;width:100%;max-height:90vh;overflow-y:auto}
-  .hidden{display:none !important}
 </style>
 </head>
 <body>
@@ -84,7 +83,7 @@
 </div>
 
 <!-- FORCE PASSWORD CHANGE -->
-<div id="forcePwdScreen" class="hidden">
+<div id="forcePwdScreen" style="display:none">
   <div class="login-box">
     <h1>🔒 Change Password</h1>
     <p class="hint">First login / Password reset. Kotha password set cheyyali.</p>
@@ -97,8 +96,8 @@
   </div>
 </div>
 
-<!-- APP -->
-<div id="appScreen" class="hidden">
+<!-- APP (hidden initially) -->
+<div id="appScreen" style="display:none">
 
 <h1>🚚 Vehicle Trip Tracker</h1>
 <div id="status" class="status">Connected</div>
@@ -309,8 +308,8 @@
 
 </div><!-- /appScreen -->
 
-<!-- ========== END TRIP MODAL ========== -->
-<div id="endTripModal" class="modal-overlay hidden">
+<!-- ========== END TRIP MODAL (display:none hardcoded) ========== -->
+<div id="endTripModal" class="modal-overlay" style="display:none">
   <div class="modal">
     <h3 id="endModalTitle">⏹ End Trip</h3>
     <p class="hint" id="endModalInfo"></p>
@@ -384,10 +383,7 @@ async function logout(){
 async function checkSessionAndShow(){
   const { data } = await db.auth.getUser();
   if (!data.user){
-    document.getElementById("loginScreen").style.display = "";
-    document.getElementById("appScreen").classList.add("hidden");
-    document.getElementById("forcePwdScreen").classList.add("hidden");
-    document.getElementById("endTripModal").classList.add("hidden");
+    showLoginScreen();
     return;
   }
 
@@ -399,22 +395,22 @@ async function checkSessionAndShow(){
   if (status !== "active"){
     alert("Account inactive. Contact admin.");
     await db.auth.signOut();
-    location.reload();
+    showLoginScreen();
     return;
   }
 
   if (mustChangePwd){
     document.getElementById("loginScreen").style.display = "none";
-    document.getElementById("appScreen").classList.add("hidden");
-    document.getElementById("forcePwdScreen").classList.remove("hidden");
-    document.getElementById("endTripModal").classList.add("hidden");
+    document.getElementById("appScreen").style.display = "none";
+    document.getElementById("forcePwdScreen").style.display = "block";
+    document.getElementById("endTripModal").style.display = "none";
     return;
   }
 
   document.getElementById("loginScreen").style.display = "none";
-  document.getElementById("forcePwdScreen").classList.add("hidden");
-  document.getElementById("appScreen").classList.remove("hidden");
-  document.getElementById("endTripModal").classList.add("hidden");
+  document.getElementById("forcePwdScreen").style.display = "none";
+  document.getElementById("appScreen").style.display = "block";
+  document.getElementById("endTripModal").style.display = "none";
   document.getElementById("userEmail").textContent = data.user.email;
   const rb = document.getElementById("roleBadge");
   rb.textContent = currentRole;
@@ -422,6 +418,13 @@ async function checkSessionAndShow(){
 
   applyRoleUI();
   await init();
+}
+
+function showLoginScreen(){
+  document.getElementById("loginScreen").style.display = "block";
+  document.getElementById("appScreen").style.display = "none";
+  document.getElementById("forcePwdScreen").style.display = "none";
+  document.getElementById("endTripModal").style.display = "none";
 }
 
 async function changeForcedPassword(){
@@ -439,7 +442,7 @@ async function changeForcedPassword(){
 
   msg.textContent = "✅ Password updated. Redirecting...";
   setTimeout(() => {
-    document.getElementById("forcePwdScreen").classList.add("hidden");
+    document.getElementById("forcePwdScreen").style.display = "none";
     checkSessionAndShow();
   }, 1000);
 }
@@ -747,11 +750,11 @@ function openEndModal(id){
   document.getElementById("enEndLoc").value = t.trip_end || "";
   document.getElementById("enNotes").value = t.notes || "";
   document.getElementById("endMsg").textContent = "";
-  document.getElementById("endTripModal").classList.remove("hidden");
+  document.getElementById("endTripModal").style.display = "flex";
 }
 
 function closeEndModal(){
-  document.getElementById("endTripModal").classList.add("hidden");
+  document.getElementById("endTripModal").style.display = "none";
 }
 
 async function endTrip(){
@@ -1197,16 +1200,12 @@ async function init(){
   await loadTrips();
 }
 
-// On load: hide modal & app until session verified
-document.getElementById("endTripModal").classList.add("hidden");
-document.getElementById("appScreen").classList.add("hidden");
-
+// Initial state check
 db.auth.getSession().then(({ data }) => {
-  if (data && data.session) checkSessionAndShow();
-  else {
-    document.getElementById("loginScreen").style.display = "";
-    document.getElementById("appScreen").classList.add("hidden");
-    document.getElementById("endTripModal").classList.add("hidden");
+  if (data && data.session) {
+    checkSessionAndShow();
+  } else {
+    showLoginScreen();
   }
 });
 </script>
