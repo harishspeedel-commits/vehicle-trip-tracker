@@ -761,23 +761,36 @@ function populateMaintDrivers(){
   if (!sel) return;
   sel.innerHTML = `<option value="">-- None --</option>` + drivers.map(d => `<option value="${d.id}">${d.driver_name} (${d.driver_type})</option>`).join("");
 }
+let lastStartKey = "";
 function refreshOngoingDropdown(){
   const activeIds = new Set(trips.filter(t => ["ongoing","loaded","no_load"].includes(t.trip_status)).map(t => String(t.vehicle_id)));
-  const sel = document.getElementById("stVehicle");
+  const sel = document.getElementById("stVehicle"), prev = sel.value;
+  const isMaint = v => (v.status||"active") === "maintenance";
+  const canStart = v => !activeIds.has(String(v.id)) && (!isMaint(v) || !!v.alternate_vehicle_no);
   sel.innerHTML = vehicles.map(v => {
-    const isMaint = (v.status||"active") === "maintenance";
-    const isActive = activeIds.has(String(v.id));
-    const tag = isMaint ? " (🔧 Maintenance)" : (isActive ? " (Active)" : "");
-    return `<option value="${v.id}" ${(isMaint||isActive)?"disabled":""}>${v.vehicle_no}${v.vehicle_name?" — "+v.vehicle_name:""}${tag}</option>`;
+    let tag = "";
+    if (isMaint(v)){
+      const d = drivers.find(x => String(x.id) === String(v.alternate_driver_id));
+      tag = v.alternate_vehicle_no ? ` (🔧 Maintenance → Alt: ${v.alternate_vehicle_no}${d?", "+d.driver_name:""})` : " (🔧 Maintenance, no alternate)";
+    }
+    if (activeIds.has(String(v.id))) tag += " (Active)";
+    return `<option value="${v.id}" ${canStart(v)?"":"disabled"}>${v.vehicle_no}${v.vehicle_name?" — "+v.vehicle_name:""}${tag}</option>`;
   }).join("");
-  const firstAvail = vehicles.find(v => (v.status||"active") !== "maintenance" && !activeIds.has(String(v.id)));
-  sel.value = firstAvail ? firstAvail.id : "";
-  document.getElementById("startBtn").disabled = !firstAvail;
-  document.getElementById("startBtn").textContent = firstAvail ? "▶ Start Trip" : "🚫 All Active/Maintenance";
-  sel.onchange = () => {
-    const v = vehicles.find(x => String(x.id) === String(sel.value));
-    if (v && (v.status||"active") === "maintenance") document.getElementById("stAltVehicle").value = v.alternate_vehicle_no || "";
-  };
+  const pick = vehicles.find(v => String(v.id) === prev && canStart(v)) || vehicles.find(v => !isMaint(v) && canStart(v)) || vehicles.find(canStart);
+  sel.value = pick ? pick.id : "";
+  document.getElementById("startBtn").disabled = !pick;
+  document.getElementById("startBtn").textContent = pick ? "▶ Start Trip" : "🚫 All Active/Maintenance";
+  sel.onchange = fillAlternate;
+  fillAlternate();
+}
+function fillAlternate(){
+  const v = vehicles.find(x => String(x.id) === document.getElementById("stVehicle").value);
+  const maint = v && v.status === "maintenance";
+  const key = v ? [v.id, maint, v.alternate_vehicle_no, v.alternate_driver_id, drivers.length].join("|") : "";
+  if (key === lastStartKey) return;
+  lastStartKey = key;
+  document.getElementById("stAltVehicle").value = maint ? (v.alternate_vehicle_no || "") : "";
+  if (maint && v.alternate_driver_id) document.getElementById("stDriver").value = v.alternate_driver_id;
 }
 function openMaintModal(id){
   const v = vehicles.find(x => x.id === id);
@@ -954,6 +967,7 @@ async function startTrip(){
     toast(error.message, true); return;
   }
   document.getElementById("stAltVehicle").value = "";
+  lastStartKey = "";
   document.getElementById("stOdo").value = "";
   document.getElementById("stStartLoc").value = "";
   document.getElementById("stCompany").value = "";
