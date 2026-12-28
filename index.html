@@ -1060,9 +1060,14 @@ async function saveDriverChange(){
 }
 
 /* ================= SPLIT MODAL ================= */
-function openTripModal(id, step){
-  const t = trips.find(x => x.id === id);
-  if (!t) return;
+async function openTripModal(id, step){
+  const { data: freshTrips, error } = await db.from("trips").select("*").eq("id", id).limit(1);
+  if (error || !freshTrips || freshTrips.length === 0){
+    alert("❌ Trip not found in database (ID: " + id + ")");
+    return;
+  }
+  const t = freshTrips[0];
+
   const v = vehicles.find(x => x.id === t.vehicle_id);
   const d = drivers.find(x => x.id === t.driver_id);
   document.getElementById("modalTripId").value = id;
@@ -1252,11 +1257,17 @@ async function saveStep2EndTrip(){
   msgEl.textContent = "";
 
   const id = document.getElementById("modalTripId").value;
-  const t = trips.find(x => x.id === id);
-  if (!t){
-    msgEl.textContent = "❌ Trip record not found. Please close modal and refresh.";
+  if (!id){
+    msgEl.textContent = "❌ Trip ID missing. Please close modal and open the trip again.";
     return;
   }
+
+  const { data: dbRows, error: fetchErr } = await db.from("trips").select("*").eq("id", id).limit(1);
+  if (fetchErr || !dbRows || dbRows.length === 0){
+    msgEl.textContent = "❌ Could not find trip in database. Please refresh page.";
+    return;
+  }
+  const t = dbRows[0];
 
   const isNoLoad = t.trip_status === "no_load" || t.no_load === true;
   const notes = document.getElementById("s2Notes").value.trim();
