@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Vehicle Trip Tracker — Live Workflow</title>
+<link rel="icon" href="data:,">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -299,7 +300,6 @@
       <tbody id="reportDriver"></tbody></table>
   </div>
 
-  <!-- Company Reached Details -->
   <div class="card">
     <h3>🏢 Company Reached & Loading Time Details Report</h3>
     <p class="hint">Displays company reached location, date, time, and loading/out timings for every trip.</p>
@@ -320,7 +320,6 @@
     </div>
   </div>
 
-  <!-- Expenses, Manpower, Holiday & Photos Report -->
   <div class="card">
     <h3>💰 Expenses, Manpower, Holiday & Photos Report</h3>
     <p class="hint">Parking pass, weighment bill, manpower, boxes, Sunday/holiday charges, and photo download links.</p>
@@ -403,7 +402,7 @@
       <span class="step-pill" id="pillStep2">2. Destination & End Trip</span>
     </div>
 
-    <!-- ========== STEP 1: COMPANY LOADING ========== -->
+    <!-- STEP 1 -->
     <div id="step1Section" class="step-section">
       <div class="grid3">
         <div><label>Company Reached Location *</label><input id="s1ReachedLoc" placeholder="Reached place"></div>
@@ -420,10 +419,10 @@
         <button class="cancel" onclick="cancelTripFromModal()">❌ Cancel Trip</button>
         <button class="sec" onclick="closeTripModal()">Close</button>
       </div>
-      <div id="s1Msg" class="hint"></div>
+      <div id="s1Msg" class="hint" style="color:#dc2626;font-weight:600"></div>
     </div>
 
-    <!-- ========== STEP 3: NO LOAD (EMPTY RETURN) ========== -->
+    <!-- STEP 3: NO LOAD -->
     <div id="step3Section" class="step-section">
       <p class="hint" style="margin-bottom:10px;color:#9a3412">
         <b>No Load / Empty Return:</b> The customer did not provide a load. Enter the empty return details for the vehicle.
@@ -448,10 +447,10 @@
         <button class="cancel" onclick="cancelTripFromModal()">❌ Cancel Trip</button>
         <button class="sec" onclick="closeTripModal()">Close</button>
       </div>
-      <div id="s3Msg" class="hint"></div>
+      <div id="s3Msg" class="hint" style="color:#dc2626;font-weight:600"></div>
     </div>
 
-    <!-- ========== STEP 2: DESTINATION / EMPTY RETURN & END TRIP ========== -->
+    <!-- STEP 2: END TRIP -->
     <div id="step2Section" class="step-section">
       <div id="step2LoadedFields">
         <div class="grid3">
@@ -478,7 +477,6 @@
         </div>
       </div>
 
-      <!-- Expenses, Manpower, Photos, Holiday -->
       <hr style="margin:14px 0;border:0;border-top:1px solid #e2e8f0">
       <h4 style="font-size:.9rem;margin-bottom:8px;color:#334155">💰 Expenses, Manpower & Photos (Optional)</h4>
 
@@ -522,13 +520,14 @@
         <div><label>Notes</label><input id="s2Notes" placeholder="Optional"></div>
       </div>
 
+      <div id="s2Msg" class="hint" style="color:#dc2626;font-weight:600;margin-top:10px"></div>
+
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="end" onclick="saveStep2EndTrip()">⏹ End Trip (Complete)</button>
         <button class="sec" onclick="goToStep(1)">← Back to Loading</button>
         <button class="cancel" onclick="cancelTripFromModal()">❌ Cancel Trip</button>
         <button class="sec" onclick="closeTripModal()">Close</button>
       </div>
-      <div id="s2Msg" class="hint"></div>
     </div>
 
   </div>
@@ -555,7 +554,7 @@
       <button class="drvchg" onclick="saveDriverChange()">🔄 Update Driver</button>
       <button class="sec" onclick="closeDriverChangeModal()">Cancel</button>
     </div>
-    <div id="dcMsg" class="hint"></div>
+    <div id="dcMsg" class="hint" style="color:#dc2626;font-weight:600"></div>
   </div>
 </div>
 
@@ -994,7 +993,6 @@ function openDriverChangeModal(tripId){
   document.getElementById("drvChangeInfo").textContent =
     `Vehicle: ${v ? v.vehicle_no : ""} | Current Driver: ${curD ? curD.driver_name : "None"} | Trip Date: ${t.trip_date}`;
 
-  // Populate driver dropdown excluding current driver
   const opts = drivers
     .filter(d => String(d.id) !== String(t.driver_id))
     .map(d => `<option value="${d.id}">${d.driver_name} (${d.driver_type})</option>`).join("");
@@ -1072,14 +1070,12 @@ function openTripModal(id, step){
   document.getElementById("modalInfo").textContent =
     `Date: ${t.trip_date} ${t.start_time || ""} | Start: ${t.trip_start} | Odo Start: ${t.odometer_start || ""} | Company: ${t.company_location || ""} | Driver: ${d ? d.driver_name : ""}`;
 
-  // Step 1 defaults
   document.getElementById("s1ReachedLoc").value = t.company_reached_location || "";
   document.getElementById("s1ReachedDate").value = t.company_reached_date || t.trip_date;
   document.getElementById("s1ReachedTime").value = t.company_reached_time || "";
   document.getElementById("s1LoadedTime").value = t.company_loaded_time || "";
   document.getElementById("s1OutTime").value = t.company_out_time || "";
 
-  // Step 3 (No Load) defaults
   document.getElementById("s3ReachedLoc").value = t.company_reached_location || "";
   document.getElementById("s3ReachedDate").value = t.company_reached_date || t.trip_date;
   document.getElementById("s3ReachedTime").value = t.company_reached_time || "";
@@ -1089,7 +1085,6 @@ function openTripModal(id, step){
   document.getElementById("s3Reason").value = t.no_load_reason || "";
   document.getElementById("s3LoadedTime").value = "";
 
-  // Step 2 defaults
   document.getElementById("s2DestPlace").value = t.destination_reached_place || "";
   document.getElementById("s2DestDate").value = t.destination_reached_date || t.trip_date;
   document.getElementById("s2DestTime").value = t.destination_reached_time || "";
@@ -1102,7 +1097,6 @@ function openTripModal(id, step){
   document.getElementById("s2OdoEndEmpty").value = t.odometer_end ?? "";
   document.getElementById("s2Notes").value = t.notes || "";
 
-  // Expenses & Photos
   document.getElementById("s2ParkingAmt").value = t.airport_pass_amount || "";
   document.getElementById("s2WeighAmt").value = t.weighment_amount || "";
   document.getElementById("s2BoxesQty").value = t.boxes_qty || "";
@@ -1149,12 +1143,20 @@ function previewPhoto(input, previewId){
 
 async function uploadPhoto(file, prefix){
   if (!file) return "";
-  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
-  const path = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
-  const { error } = await db.storage.from(BUCKET).upload(path, file, { upsert: true });
-  if (error){ console.warn("Upload error:", error); return ""; }
-  const { data } = db.storage.from(BUCKET).getPublicUrl(path);
-  return data?.publicUrl || "";
+  try {
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext}`;
+    const { error } = await db.storage.from(BUCKET).upload(path, file, { upsert: true });
+    if (error){
+      console.warn("Photo upload skipped/failed:", error.message);
+      return "";
+    }
+    const { data } = db.storage.from(BUCKET).getPublicUrl(path);
+    return data?.publicUrl || "";
+  } catch (err) {
+    console.warn("Photo upload error:", err);
+    return "";
+  }
 }
 
 function goToStep(step){
@@ -1244,20 +1246,103 @@ async function saveStepNoLoad(){
   alert("✅ No Load (Empty) saved. Proceed to Warehouse and complete 'Empty Return End Trip'.");
 }
 
-/* ================= STEP 2: END TRIP ================= */
+/* ================= STEP 2: END TRIP (FIXED) ================= */
 async function saveStep2EndTrip(){
+  const msgEl = document.getElementById("s2Msg");
+  msgEl.textContent = "";
+
   const id = document.getElementById("modalTripId").value;
   const t = trips.find(x => x.id === id);
-  if (!t) return;
+  if (!t){
+    msgEl.textContent = "❌ Trip record not found. Please close modal and refresh.";
+    return;
+  }
 
   const isNoLoad = t.trip_status === "no_load" || t.no_load === true;
   const notes = document.getElementById("s2Notes").value.trim();
 
+  let payload = {};
+
+  if (isNoLoad){
+    const returnDate = document.getElementById("s2ReturnDate").value;
+    const returnTime = document.getElementById("s2ReturnTime").value;
+    const odoEnd = document.getElementById("s2OdoEndEmpty").value;
+    const endLoc = document.getElementById("s2EmptyEndLoc").value.trim();
+
+    if (!returnDate || !returnTime || !odoEnd || !endLoc){
+      msgEl.textContent = "❌ Please fill Return Date, Return Time, Close Odometer, and End Location!";
+      return;
+    }
+    if (t.odometer_start != null && parseFloat(odoEnd) < parseFloat(t.odometer_start)){
+      msgEl.textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
+      return;
+    }
+
+    payload = {
+      unloading_date: returnDate,
+      unloading_time: returnTime,
+      empty_return_time: returnTime,
+      odometer_end: parseFloat(odoEnd),
+      trip_end: endLoc,
+      notes: notes || t.notes || "No Load / Empty Return",
+      trip_status: "completed",
+      no_load: true
+    };
+  } else {
+    const destPlace = document.getElementById("s2DestPlace").value.trim();
+    const destDate = document.getElementById("s2DestDate").value;
+    const destTime = document.getElementById("s2DestTime").value;
+    const unloadDate = document.getElementById("s2UnloadDate").value;
+    const unloadTime = document.getElementById("s2UnloadTime").value;
+    const odoEnd = document.getElementById("s2OdoEnd").value;
+
+    if (!destPlace || !destDate || !destTime || !unloadDate || !unloadTime || !odoEnd){
+      msgEl.textContent = "❌ Please fill Destination Place, Date, Time, Unloading Date/Time, and Close Odometer!";
+      return;
+    }
+    if (t.odometer_start != null && parseFloat(odoEnd) < parseFloat(t.odometer_start)){
+      msgEl.textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
+      return;
+    }
+
+    payload = {
+      destination_reached_place: destPlace,
+      destination_reached_date: destDate,
+      destination_reached_time: destTime,
+      unloading_date: unloadDate,
+      unloading_time: unloadTime,
+      odometer_end: parseFloat(odoEnd),
+      trip_end: destPlace,
+      notes: notes,
+      trip_status: "completed",
+      no_load: false
+    };
+  }
+
+  const parkingAmt = parseFloat(document.getElementById("s2ParkingAmt").value) || 0;
+  const weighAmt = parseFloat(document.getElementById("s2WeighAmt").value) || 0;
+  const boxesQty = parseInt(document.getElementById("s2BoxesQty").value) || 0;
+  const manpowerQty = parseInt(document.getElementById("s2ManpowerQty").value) || 0;
+  const manpowerAmt = parseFloat(document.getElementById("s2ManpowerAmt").value) || 0;
+  const isHoliday = document.getElementById("s2IsHoliday").checked;
+  const holidayAmt = isHoliday ? (parseFloat(document.getElementById("s2HolidayAmt").value) || 0) : 0;
+  const holidayNotes = isHoliday ? document.getElementById("s2HolidayNotes").value.trim() : "";
+
+  Object.assign(payload, {
+    airport_pass_amount: parkingAmt,
+    weighment_amount: weighAmt,
+    boxes_qty: boxesQty,
+    manpower_qty: manpowerQty,
+    manpower_amount: manpowerAmt,
+    is_holiday: isHoliday,
+    holiday_amount: holidayAmt,
+    holiday_notes: holidayNotes
+  });
+
   const btn = document.querySelector("#step2Section .end");
-  if (btn){ btn.disabled = true; btn.textContent = "⏳ Uploading & Saving..."; }
+  if (btn){ btn.disabled = true; btn.textContent = "⏳ Saving Trip..."; }
 
   try {
-    // Upload photos if selected
     const pFile = document.getElementById("s2ParkingPhoto").files[0];
     const wFile = document.getElementById("s2WeighPhoto").files[0];
 
@@ -1267,90 +1352,20 @@ async function saveStep2EndTrip(){
     if (pFile) parkingUrl = await uploadPhoto(pFile, "parking");
     if (wFile)  weighUrl = await uploadPhoto(wFile, "weighment");
 
-    const parkingAmt = parseFloat(document.getElementById("s2ParkingAmt").value) || 0;
-    const weighAmt = parseFloat(document.getElementById("s2WeighAmt").value) || 0;
-    const boxesQty = parseInt(document.getElementById("s2BoxesQty").value) || 0;
-    const manpowerQty = parseInt(document.getElementById("s2ManpowerQty").value) || 0;
-    const manpowerAmt = parseFloat(document.getElementById("s2ManpowerAmt").value) || 0;
-    const isHoliday = document.getElementById("s2IsHoliday").checked;
-    const holidayAmt = isHoliday ? (parseFloat(document.getElementById("s2HolidayAmt").value) || 0) : 0;
-    const holidayNotes = isHoliday ? document.getElementById("s2HolidayNotes").value.trim() : "";
-
-    let payload = {
-      airport_pass_amount: parkingAmt,
-      weighment_amount: weighAmt,
-      airport_pass_url: parkingUrl,
-      weighment_url: weighUrl,
-      boxes_qty: boxesQty,
-      manpower_qty: manpowerQty,
-      manpower_amount: manpowerAmt,
-      is_holiday: isHoliday,
-      holiday_amount: holidayAmt,
-      holiday_notes: holidayNotes
-    };
-
-    if (isNoLoad){
-      const returnDate = document.getElementById("s2ReturnDate").value;
-      const returnTime = document.getElementById("s2ReturnTime").value;
-      const odoEnd = document.getElementById("s2OdoEndEmpty").value;
-      const endLoc = document.getElementById("s2EmptyEndLoc").value.trim();
-
-      if (!returnDate || !returnTime || !odoEnd || !endLoc){
-        document.getElementById("s2Msg").textContent = "❌ Return Date, Time, Close Odometer, and End Location are all required!";
-        return;
-      }
-      if (t.odometer_start != null && parseFloat(odoEnd) < t.odometer_start){
-        document.getElementById("s2Msg").textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
-        return;
-      }
-
-      payload = Object.assign(payload, {
-        unloading_date: returnDate,
-        unloading_time: returnTime,
-        empty_return_time: returnTime,
-        odometer_end: parseFloat(odoEnd),
-        trip_end: endLoc,
-        notes: notes || t.notes || "No Load / Empty Return",
-        trip_status: "completed",
-        no_load: true
-      });
-    } else {
-      const destPlace = document.getElementById("s2DestPlace").value.trim();
-      const destDate = document.getElementById("s2DestDate").value;
-      const destTime = document.getElementById("s2DestTime").value;
-      const unloadDate = document.getElementById("s2UnloadDate").value;
-      const unloadTime = document.getElementById("s2UnloadTime").value;
-      const odoEnd = document.getElementById("s2OdoEnd").value;
-
-      if (!destPlace || !destDate || !destTime || !unloadDate || !unloadTime || !odoEnd){
-        document.getElementById("s2Msg").textContent = "❌ Destination Place, Date, Time, Unloading Date, Time, and Close Odometer are all required!";
-        return;
-      }
-      if (t.odometer_start != null && parseFloat(odoEnd) < t.odometer_start){
-        document.getElementById("s2Msg").textContent = "❌ Close Odometer must be >= Start Odometer (" + t.odometer_start + ")";
-        return;
-      }
-
-      payload = Object.assign(payload, {
-        destination_reached_place: destPlace,
-        destination_reached_date: destDate,
-        destination_reached_time: destTime,
-        unloading_date: unloadDate,
-        unloading_time: unloadTime,
-        odometer_end: parseFloat(odoEnd),
-        trip_end: destPlace,
-        notes: notes,
-        trip_status: "completed",
-        no_load: false
-      });
-    }
+    payload.airport_pass_url = parkingUrl;
+    payload.weighment_url = weighUrl;
 
     const { error } = await db.from("trips").update(payload).eq("id", id);
-    if (error){ document.getElementById("s2Msg").textContent = "❌ " + error.message; return; }
+    if (error){
+      msgEl.textContent = "❌ Database error: " + error.message;
+      return;
+    }
 
     closeTripModal();
     await loadTrips();
-    alert("✅ Trip Completed! Vehicle is now available for the next trip.");
+    alert("✅ Trip Completed Successfully! Vehicle is now available.");
+  } catch (err) {
+    msgEl.textContent = "❌ Unexpected error: " + err.message;
   } finally {
     if (btn){ btn.disabled = false; btn.textContent = "⏹ End Trip (Complete)"; }
   }
