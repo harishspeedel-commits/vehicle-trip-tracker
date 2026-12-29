@@ -284,7 +284,7 @@ body.dark .speedel-logo .wordmark span{color:#cbd5e1}
         <thead><tr>
           <th>Date</th><th>Main Vehicle</th><th>Alt Vehicle</th><th>Driver</th><th>Status</th><th>Load</th>
           <th>Start</th><th>Odo Start</th><th>Company</th><th>Reached Time</th><th>Loaded</th><th>Out</th>
-          <th>Dest / Empty</th><th>Unload</th><th>Odo End</th><th>Dist km</th><th>Dur hrs</th><th>Exp ₹</th><th>Photos</th><th id="thActions">Actions</th>
+          <th>Dest / Empty</th><th>Unload Date &amp; Time</th><th>Odo End</th><th>Dist km</th><th>Dur hrs</th><th>Exp ₹</th><th>Photos</th><th id="thActions">Actions</th>
         </tr></thead>
         <tbody id="tripTable"></tbody>
       </table>
@@ -365,7 +365,7 @@ body.dark .speedel-logo .wordmark span{color:#cbd5e1}
         <thead><tr>
           <th>Date</th><th>Main Vehicle</th><th>Alt Vehicle</th><th>Driver</th><th>Status</th><th>Load</th>
           <th>Company</th><th>Reached Loc</th><th>Reached Date</th><th>Reached Time</th>
-          <th>Loaded</th><th>Out</th><th>Dest/Empty</th><th>Unload/Return</th>
+          <th>Loaded</th><th>Out</th><th>Dest/Empty</th><th>Unload/Return Date &amp; Time</th>
         </tr></thead>
         <tbody id="reportCompanyReached"></tbody>
       </table>
@@ -1294,7 +1294,7 @@ function renderTripTable(){
       <td>${t.company_loaded_time||""}</td>
       <td>${t.company_out_time||""}</td>
       <td>${destOrEmpty}</td>
-      <td>${unloadOrReturn}</td>
+      <td>${t.unloading_date||""} <b>${unloadOrReturn}</b></td>
       <td>${t.odometer_end??""}</td>
       <td><b>${dist}</b></td>
       <td><b>${dur}</b></td>
@@ -1389,7 +1389,7 @@ function renderCompanyReachedReport(){
       <td>${t.company_loaded_time||""}</td>
       <td>${t.company_out_time||""}</td>
       <td>${isNoLoad?(t.empty_from_location||""):(t.destination_reached_place||"")}</td>
-      <td>${isNoLoad?(t.empty_return_time||t.unloading_time||""):(t.unloading_time||"")}</td>
+      <td>${t.unloading_date||""} <b>${isNoLoad?(t.empty_return_time||t.unloading_time||""):(t.unloading_time||"")}</b></td>
     </tr>`;
   }).join("");
 }
@@ -1530,6 +1530,7 @@ function exportExcel(){
         "Loaded Time": r.company_loaded_time||"",
         "Out Time": r.company_out_time||"",
         "Destination / Empty From": isNoLoad ? (r.empty_from_location||"") : (r.destination_reached_place||""),
+        "Unload / Return Date": r.unloading_date||"",
         "Unload / Return Time": isNoLoad ? (r.empty_return_time||r.unloading_time||"") : (r.unloading_time||""),
         "Odo End": r.odometer_end??"",
         "Distance km": (r.odometer_start!=null && r.odometer_end!=null) ? (r.odometer_end - r.odometer_start) : "",
@@ -1600,7 +1601,7 @@ function exportPDF(){
       return [r.trip_date, r.alternate_vehicle_no||"-", d?d.driver_name:"", r.trip_status,
         isNoLoad?"NO LOAD":"Loaded", r.odometer_start??"", r.odometer_end??"", dist,
         r.company_location||"", r.company_reached_time||"",
-        isNoLoad?(r.empty_return_time||r.unloading_time||""):(r.unloading_time||""),
+        (r.unloading_date||"")+" "+(isNoLoad?(r.empty_return_time||r.unloading_time||""):(r.unloading_time||"")),
         calcDurationHours(r), "₹"+calcTotalExpense(r)];
     });
     doc.autoTable({ startY: y,
