@@ -344,6 +344,16 @@ body.dark .speedel-logo .wordmark span{color:#cbd5e1}
 <!-- REPORTS -->
 <div class="panel" id="panel-reports">
   <div class="card">
+    <h3>✈️ Halting Report</h3>
+    <div class="grid">
+      <div><label>Month</label><input id="haltMonth" type="month" onchange="renderHalting()"></div>
+      <div><label>Main Vehicle</label><select id="haltVehicle" onchange="renderHalting()"><option value="">All</option></select></div>
+    </div>
+    <button class="pdf" onclick="haltPDF()">⬇ Halting PDF</button>
+    <p><b id="haltTotal"></b></p>
+    <div style="overflow-x:auto"><table id="haltTable"></table></div>
+  </div>
+  <div class="card">
     <h3>📊 Vehicle-wise Summary (Main + Alternate)</h3>
     <table><thead><tr><th>Main Vehicle</th><th>Status</th><th>Total Trips</th><th>Alt Trips</th><th>Completed</th><th>No Load</th><th>Total KM</th><th>Expenses ₹</th></tr></thead>
       <tbody id="reportVehicle"></tbody></table>
@@ -455,6 +465,7 @@ body.dark .speedel-logo .wordmark span{color:#cbd5e1}
       </div>
       <div class="grid3">
         <div><label>Company Loaded Time *</label><input id="s1LoadedTime" type="time"></div>
+        <div><label>Company Out Date *</label><input id="s1OutDate" type="date"></div>
         <div><label>Company Out Time *</label><input id="s1OutTime" type="time"></div>
       </div>
       <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
@@ -491,6 +502,16 @@ body.dark .speedel-logo .wordmark span{color:#cbd5e1}
 
     <div id="step2Section" class="step-section">
       <div id="step2LoadedFields">
+        <div class="grid">
+          <div><label>BVM WH In Date</label><input id="s2BvmInDate" type="date"></div>
+          <div><label>BVM WH In Time</label><input id="s2BvmInTime" type="time"></div>
+        </div>
+        <div class="grid3">
+          <div><label>BVM WH Gate Out Date</label><input id="s2BvmDate" type="date"></div>
+          <div><label>BVM WH Gate Out Time</label><input id="s2BvmTime" type="time"></div>
+          <div><label>&nbsp;</label><button class="sec small" onclick="saveBvmOut()">💾 Save BVM In / Out</button></div>
+        </div>
+        <p class="hint">Leave empty only if the vehicle went direct to the airport.</p>
         <div class="grid3">
           <div><label>Destination Reached Place *</label><input id="s2DestPlace"></div>
           <div><label>Destination Reached Date *</label><input id="s2DestDate" type="date"></div>
@@ -1059,6 +1080,11 @@ async function openTripModal(id, step){
   document.getElementById("s1ReachedTime").value = t.company_reached_time||"";
   document.getElementById("s1LoadedTime").value = t.company_loaded_time||"";
   document.getElementById("s1OutTime").value = t.company_out_time||"";
+  document.getElementById("s1OutDate").value = t.company_out_date||t.company_reached_date||t.trip_date;
+  document.getElementById("s2BvmInDate").value = t.bvm_in_date||"";
+  document.getElementById("s2BvmInTime").value = t.bvm_in_time||"";
+  document.getElementById("s2BvmDate").value = t.bvm_gateout_date||"";
+  document.getElementById("s2BvmTime").value = t.bvm_gateout_time||"";
   document.getElementById("s3ReachedLoc").value = t.company_reached_location||"";
   document.getElementById("s3ReachedDate").value = t.company_reached_date||t.trip_date;
   document.getElementById("s3ReachedTime").value = t.company_reached_time||"";
@@ -1138,7 +1164,7 @@ async function saveStep1Loading(){
   if (!reachedLoc || !reachedDate || !reachedTime || !loadedTime || !outTime){ document.getElementById("s1Msg").textContent = "❌ All required!"; return; }
   const { error } = await db.from("trips").update({
     company_reached_location: reachedLoc, company_reached_date: reachedDate, company_reached_time: reachedTime,
-    company_loaded_time: loadedTime, company_out_time: outTime, no_load: false, trip_status: "loaded"
+    company_loaded_time: loadedTime, company_out_time: outTime, company_out_date: document.getElementById("s1OutDate").value || reachedDate, no_load: false, trip_status: "loaded"
   }).eq("id", id);
   if (error){ document.getElementById("s1Msg").textContent = "❌ "+error.message; return; }
   closeTripModal(); await loadTrips(); toast("✅ Loading saved!");
@@ -1186,7 +1212,7 @@ async function saveStep2EndTrip(){
     const unloadTime = document.getElementById("s2UnloadTime").value;
     const odoEnd = document.getElementById("s2OdoEnd").value;
     if (!destPlace || !destDate || !destTime || !unloadDate || !unloadTime || !odoEnd){ msgEl.textContent = "❌ Fill all!"; return; }
-    payload = { destination_reached_place: destPlace, destination_reached_date: destDate, destination_reached_time: destTime, unloading_date: unloadDate, unloading_time: unloadTime, odometer_end: parseFloat(odoEnd), trip_end: destPlace, notes, trip_status: "completed", no_load: false };
+    payload = { ...bvmValues(), destination_reached_place: destPlace, destination_reached_date: destDate, destination_reached_time: destTime, unloading_date: unloadDate, unloading_time: unloadTime, odometer_end: parseFloat(odoEnd), trip_end: destPlace, notes, trip_status: "completed", no_load: false };
   }
   Object.assign(payload, {
     airport_pass_amount: parseFloat(document.getElementById("s2ParkingAmt").value)||0,
@@ -1222,6 +1248,12 @@ async function cancelTripDirect(id, fromModal=false){
 }
 
 /* HELPERS */
+function loadType(t){
+  if (t.trip_status === "cancelled") return "-";
+  if (t.no_load === true || t.no_load_reason) return "NO LOAD";
+  if (t.company_loaded_time || ["loaded","completed"].includes(t.trip_status)) return "Loaded";
+  return "Pending";
+}
 function calcTotalExpense(t){ return (t.airport_pass_amount||0)+(t.weighment_amount||0)+(t.manpower_amount||0)+(t.holiday_amount||0); }
 function calcDurationHours(t){
   if (!t.start_time) return "";
@@ -1286,7 +1318,7 @@ function renderTripTable(){
       <td>${t.alternate_vehicle_no ? `<span class="badge alt">${t.alternate_vehicle_no}</span>` : "-"}</td>
       <td>${d?d.driver_name:""}${changes ? ` <span class="badge holiday">🔄${changes}</span>` : ""}</td>
       <td><span class="badge ${t.trip_status}">${t.trip_status}</span>${t.is_holiday ? ` <span class="badge holiday">Holiday</span>` : ""}</td>
-      <td>${isNoLoad ? `<span class="badge no_load">NO LOAD</span>` : (t.trip_status==="completed" ? `<span class="badge completed">Loaded</span>` : "-")}</td>
+      <td>${loadType(t)}</td>
       <td>${t.trip_start||""}</td>
       <td>${t.odometer_start??""}</td>
       <td>${t.company_location||""}</td>
@@ -1324,6 +1356,86 @@ function updateStats(){
   document.getElementById("statCancelled").textContent = trips.filter(t => t.trip_status==="cancelled").length;
   document.getElementById("statKm").textContent = trips.reduce((s,t) => (t.odometer_start!=null && t.odometer_end!=null) ? s+(t.odometer_end-t.odometer_start) : s, 0).toFixed(1);
   document.getElementById("statExp").textContent = trips.reduce((s,t) => s+calcTotalExpense(t), 0).toFixed(0);
+}
+
+/* HALTING (Option B): 12 free hours in every 24h block */
+function bvmValues(){
+  const get = id => document.getElementById(id).value || null;
+  return { bvm_in_date: get("s2BvmInDate"), bvm_in_time: get("s2BvmInTime"), bvm_gateout_date: get("s2BvmDate"), bvm_gateout_time: get("s2BvmTime") };
+}
+async function saveBvmOut(){
+  const p = bvmValues();
+  if (!!p.bvm_in_date !== !!p.bvm_in_time || !!p.bvm_gateout_date !== !!p.bvm_gateout_time || !(p.bvm_in_date || p.bvm_gateout_date)){ toast("Enter both date and time", true); return; }
+  const { error } = await db.from("trips").update(p).eq("id", document.getElementById("modalTripId").value);
+  if (error){ toast(error.message, true); return; }
+  await loadTrips(); toast("✅ BVM timing saved");
+}
+function haltInfo(t){
+  if (t.no_load || t.no_load_reason || t.trip_status !== "completed") return null;
+  const at = (d, tm) => d && tm ? new Date(`${d}T${tm}`) : null;
+  let outDate = t.company_out_date || t.company_reached_date || t.trip_date;
+  let out = at(outDate, t.company_out_time);
+  if (!t.company_out_date && out && t.company_out_time < (t.company_reached_time || "")){
+    out.setDate(out.getDate() + 1);
+  }
+  const bvm = at(t.bvm_gateout_date, t.bvm_gateout_time), start = bvm || out, end = at(t.unloading_date, t.unloading_time);
+  if (!start || !end) return null;
+  const total = (end - start) / 3600000;
+  if (!(total >= 0)) return null;
+  const sameDay = start.toDateString() === end.toDateString();
+  const free = sameDay ? total : Math.floor(total / 24) * 12 + Math.min(total % 24, 12);
+  const pickup = at(t.trip_date, t.start_time);
+  const load = pickup && out ? Math.max(0, (out - pickup) / 3600000 - 12) : 0;
+  const worked = [t.trip_date, t.company_reached_date, outDate, t.bvm_in_date, t.bvm_gateout_date, t.unloading_date];
+  const sun = [];
+  for (let d = new Date(t.trip_date + "T00:00:00Z"); d <= new Date(t.unloading_date + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)){
+    const day = d.toISOString().slice(0,10);
+    if (d.getUTCDay() === 0) sun.push(`${day}: ${worked.includes(day) ? "Yes" : "No"}`);
+  }
+  const all = +(total - free + load).toFixed(2);
+  const v = vehicles.find(x => x.id === (t.reported_vehicle_id || t.vehicle_id));
+  return {
+    "Vehicle": v ? v.vehicle_no : "",
+    "Pickup": `${t.trip_date} ${t.start_time || ""}`,
+    "Company Out": out ? `${outDate} ${t.company_out_time}` : "-",
+    "BVM In": t.bvm_in_date ? `${t.bvm_in_date} ${t.bvm_in_time || ""}` : "-",
+    "BVM Out": bvm ? `${t.bvm_gateout_date} ${t.bvm_gateout_time}` : "Direct",
+    "Unload": `${t.unloading_date} ${t.unloading_time}`,
+    "Total hrs": +total.toFixed(2), "Free hrs": +free.toFixed(2),
+    "Airport halt hrs": +(total - free).toFixed(2),
+    "Loading extra hrs": pickup && out ? +load.toFixed(2) : "-",
+    "Total halt hrs": all,
+    "Days + hrs": `${Math.floor(all / 24)}d ${+(all % 24).toFixed(2)}h`,
+    "Sunday working": sun.join(", ") || "-"
+  };
+}
+function haltRows(list){
+  return list.slice().sort((a,b) => a.trip_date.localeCompare(b.trip_date)).map(haltInfo).filter(Boolean);
+}
+function haltFiltered(){
+  const m = document.getElementById("haltMonth").value, v = document.getElementById("haltVehicle").value;
+  return haltRows(trips.filter(t => (!m || t.trip_date.startsWith(m)) && (!v || String(t.reported_vehicle_id || t.vehicle_id) === v)));
+}
+function renderHalting(){
+  const sel = document.getElementById("haltVehicle"), v = sel.value;
+  sel.innerHTML = `<option value="">All</option>` + vehicles.map(x => `<option value="${x.id}">${x.vehicle_no}</option>`).join("");
+  sel.value = v;
+  const rows = haltFiltered(), cols = rows.length ? Object.keys(rows[0]) : [];
+  const total = rows.reduce((n,r) => n + r["Total halt hrs"], 0);
+  document.getElementById("haltTotal").textContent = `Total halting: ${total.toFixed(2)} hrs (${Math.floor(total/24)}d ${+(total%24).toFixed(2)}h)`;
+  document.getElementById("haltTable").innerHTML = rows.length
+    ? `<tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr>` + rows.map(r => `<tr>${cols.map(c => `<td>${r[c]}</td>`).join("")}</tr>`).join("")
+    : `<tr><td>No completed trips</td></tr>`;
+}
+function haltPDF(){
+  const rows = haltFiltered();
+  if (!rows.length){ toast("No data", true); return; }
+  const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  doc.text("SpeeDel Express - Halting Report", 30, 30);
+  doc.autoTable({ startY: 45, head: [Object.keys(rows[0])], body: rows.map(r => Object.values(r)),
+    styles: { fontSize: 7 }, headStyles: { fillColor: [28,61,143] }, margin: { left: 30, right: 30 } });
+  doc.text(document.getElementById("haltTotal").textContent, 30, doc.lastAutoTable.finalY + 20);
+  doc.save("halting_report.pdf");
 }
 
 /* REPORTS */
@@ -1381,7 +1493,7 @@ function renderCompanyReachedReport(){
       <td>${t.alternate_vehicle_no ? `<span class="badge alt">${t.alternate_vehicle_no}</span>` : "-"}</td>
       <td>${d?d.driver_name:""}</td>
       <td><span class="badge ${t.trip_status}">${t.trip_status}</span></td>
-      <td>${isNoLoad?"NO LOAD":"Loaded"}</td>
+      <td>${loadType(t)}</td>
       <td>${t.company_location||""}</td>
       <td>${t.company_reached_location||""}</td>
       <td>${t.company_reached_date||""}</td>
@@ -1394,6 +1506,7 @@ function renderCompanyReachedReport(){
   }).join("");
 }
 function renderExpensesReport(){
+  renderHalting();
   const fv = document.getElementById("expFilterVehicle").value;
   const ff = document.getElementById("expFrom").value, ft = document.getElementById("expTo").value;
   let rows = trips.slice();
@@ -1519,7 +1632,7 @@ function exportExcel(){
         "Driver (Final)": d?d.driver_name:"",
         "Driver Changes": changes.map(c => `${c.date} ${c.time} ${c.from}->${c.to}`).join("; "),
         "Status": r.trip_status,
-        "Load Type": isNoLoad ? "NO LOAD (Empty)" : "Loaded",
+        "Load Type": loadType(r),
         "Trip Start": r.trip_start||"",
         "Start Time": r.start_time||"",
         "Odo Start": r.odometer_start??"",
@@ -1567,6 +1680,7 @@ function exportExcel(){
     };
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summary), "Summary");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(haltRows(rows)), "Halting");
   XLSX.writeFile(wb, `trips_report_${m||"all"}.xlsx`);
   toast("✅ Excel Downloaded");
 }
@@ -1599,7 +1713,7 @@ function exportPDF(){
       const dist = (r.odometer_start!=null && r.odometer_end!=null) ? (r.odometer_end-r.odometer_start).toFixed(1) : "";
       const isNoLoad = r.no_load===true || r.no_load_reason;
       return [r.trip_date, r.alternate_vehicle_no||"-", d?d.driver_name:"", r.trip_status,
-        isNoLoad?"NO LOAD":"Loaded", r.odometer_start??"", r.odometer_end??"", dist,
+        loadType(r), r.odometer_start??"", r.odometer_end??"", dist,
         r.company_location||"", r.company_reached_time||"",
         (r.unloading_date||"")+" "+(isNoLoad?(r.empty_return_time||r.unloading_time||""):(r.unloading_time||"")),
         calcDurationHours(r), "₹"+calcTotalExpense(r)];
