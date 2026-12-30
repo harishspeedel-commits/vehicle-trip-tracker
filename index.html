@@ -1823,5 +1823,23 @@ th{background:#e9eef8;position:sticky;top:0}
   #userEmail{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 </style>
+<style>
+/* All Trips: frozen date, vehicle, actions and header */
+#panel-trips div[style*="overflow-x"]{max-height:70vh;overflow:auto!important}
+#panel-trips table{border-collapse:separate;border-spacing:0}
+#panel-trips th,#panel-trips td{white-space:nowrap;vertical-align:middle;padding:8px 10px}
+#panel-trips td:nth-child(9),#panel-trips td:nth-child(13){white-space:normal;min-width:130px}
+#panel-trips th{position:sticky;top:0;z-index:3}
+#panel-trips td:not([colspan]):nth-child(1),#panel-trips th:nth-child(1){position:sticky;left:0;min-width:100px;max-width:100px}
+#panel-trips td:not([colspan]):nth-child(2),#panel-trips th:nth-child(2){position:sticky;left:100px;box-shadow:2px 0 0 var(--line)}
+#panel-trips td:not([colspan]):last-child,#panel-trips th:last-child{position:sticky;right:0;box-shadow:-2px 0 0 var(--line)}
+#panel-trips td:not([colspan]):nth-child(-n+2),#panel-trips td:not([colspan]):last-child{background:var(--card);z-index:2}
+#panel-trips th:nth-child(-n+2),#panel-trips th:last-child{z-index:4}
+@media(max-width:600px){
+  #panel-trips td:not([colspan]):nth-child(1),#panel-trips th:nth-child(1){position:static}
+  #panel-trips th:nth-child(1){position:sticky;left:auto}
+  #panel-trips td:not([colspan]):nth-child(2),#panel-trips th:nth-child(2){left:0}
+}
+</style>
 </body>
 </html>
