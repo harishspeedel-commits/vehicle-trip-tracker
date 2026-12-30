@@ -539,16 +539,16 @@ body.dark .speedel-logo .wordmark span{color:#cbd5e1}
         <div>
           <label>Airport Parking ₹</label>
           <input id="s2ParkingAmt" type="number" step="1" placeholder="0">
-          <label style="margin-top:6px">Parking Photo</label>
-          <input id="s2ParkingPhoto" type="file" accept="image/*" onchange="previewPhoto(this, 's2ParkingPreview')">
-          <img id="s2ParkingPreview" class="photo-preview" style="display:none">
+          <label style="margin-top:6px">Parking Images / PDF (multiple)</label>
+          <input id="s2ParkingPhoto" type="file" accept="image/*,application/pdf" multiple onchange="previewPhoto(this, 's2ParkingPreview')">
+          <div id="s2ParkingPreview"></div><div id="s2ParkingSaved"></div>
         </div>
         <div>
           <label>Weighment Bill ₹</label>
           <input id="s2WeighAmt" type="number" step="1" placeholder="0">
-          <label style="margin-top:6px">Weighment Photo</label>
-          <input id="s2WeighPhoto" type="file" accept="image/*" onchange="previewPhoto(this, 's2WeighPreview')">
-          <img id="s2WeighPreview" class="photo-preview" style="display:none">
+          <label style="margin-top:6px">Weighment Images / PDF (multiple)</label>
+          <input id="s2WeighPhoto" type="file" accept="image/*,application/pdf" multiple onchange="previewPhoto(this, 's2WeighPreview')">
+          <div id="s2WeighPreview"></div><div id="s2WeighSaved"></div>
         </div>
         <div>
           <label>Boxes Qty</label><input id="s2BoxesQty" type="number" step="1" placeholder="0">
@@ -1110,8 +1110,11 @@ async function openTripModal(id, step){
   document.getElementById("s2ManpowerAmt").value = t.manpower_amount||"";
   document.getElementById("s2ParkingPhoto").value = "";
   document.getElementById("s2WeighPhoto").value = "";
-  document.getElementById("s2ParkingPreview").style.display = "none";
-  document.getElementById("s2WeighPreview").style.display = "none";
+  document.getElementById("s2ParkingPreview").innerHTML = "";
+  document.getElementById("s2WeighPreview").innerHTML = "";
+  savedFiles.s2ParkingSaved = splitUrls(t.airport_pass_url);
+  savedFiles.s2WeighSaved = splitUrls(t.weighment_url);
+  showSaved("s2ParkingSaved"); showSaved("s2WeighSaved");
   document.getElementById("s2IsHoliday").checked = !!t.is_holiday;
   document.getElementById("s2HolidayAmt").value = t.holiday_amount||"";
   document.getElementById("s2HolidayNotes").value = t.holiday_notes||"";
@@ -1126,12 +1129,36 @@ async function openTripModal(id, step){
   document.getElementById("tripModal").style.display = "flex";
 }
 function toggleHolidayFields(){ document.getElementById("s2HolidayFields").style.display = document.getElementById("s2IsHoliday").checked ? "grid" : "none"; }
+const savedFiles = { s2ParkingSaved: [], s2WeighSaved: [] };
+function splitUrls(v){ return (v||"").split(/\s+/).filter(Boolean); }
+function fileLinks(v, label){
+  return splitUrls(v).map((u,i) => `<a href="${u}" target="_blank" style="color:var(--brand);font-weight:600;white-space:nowrap">${/\.pdf$/i.test(u)?"📄":"🖼️"} ${label}${i+1}</a>`).join(" ");
+}
+function showSaved(id){
+  document.getElementById(id).innerHTML = savedFiles[id].map((u,i) => `<div style="margin-top:4px">${fileLinks(u, "Saved file "+(i+1)+" - ")} <button type="button" class="danger" onclick="removeSaved('${id}',${i})">✕</button></div>`).join("");
+}
+function removeSaved(id, i){
+  if (!confirm("Remove this file from the trip?")) return;
+  savedFiles[id].splice(i,1); showSaved(id);
+}
 function previewPhoto(input, previewId){
-  const file = input.files[0], img = document.getElementById(previewId);
-  if (!file){ img.style.display = "none"; return; }
-  const reader = new FileReader();
-  reader.onload = e => { img.src = e.target.result; img.style.display = "block"; };
-  reader.readAsDataURL(file);
+  const box = document.getElementById(previewId);
+  box.innerHTML = "";
+  [...input.files].forEach(f => {
+    const el = document.createElement(f.type.startsWith("image/") ? "img" : "div");
+    if (el.tagName === "IMG"){ el.className = "photo-preview"; el.src = URL.createObjectURL(f); }
+    else { el.className = "hint"; el.textContent = "📄 " + f.name; }
+    box.appendChild(el);
+  });
+}
+async function uploadAll(inputId, prefix){
+  const urls = [];
+  for (const f of document.getElementById(inputId).files){
+    const url = await uploadPhoto(f, prefix);
+    if (!url) throw new Error("Upload failed: " + f.name);
+    urls.push(url);
+  }
+  return urls;
 }
 async function uploadPhoto(file, prefix){
   if (!file) return "";
@@ -1227,13 +1254,13 @@ async function saveStep2EndTrip(){
   const btn = document.querySelector("#step2Section .end");
   if (btn){ btn.disabled = true; btn.textContent = "⏳ Saving..."; }
   try {
-    const pFile = document.getElementById("s2ParkingPhoto").files[0];
-    const wFile = document.getElementById("s2WeighPhoto").files[0];
-    payload.airport_pass_url = pFile ? await uploadPhoto(pFile, "parking") : (t.airport_pass_url||"");
-    payload.weighment_url = wFile ? await uploadPhoto(wFile, "weighment") : (t.weighment_url||"");
+    payload.airport_pass_url = [...savedFiles.s2ParkingSaved, ...await uploadAll("s2ParkingPhoto", "parking")].join("\n");
+    payload.weighment_url = [...savedFiles.s2WeighSaved, ...await uploadAll("s2WeighPhoto", "weighment")].join("\n");
     const { error } = await db.from("trips").update(payload).eq("id", id);
     if (error){ msgEl.textContent = "❌ "+error.message; return; }
     closeTripModal(); await loadTrips(); toast("✅ Trip Completed!");
+  } catch (e) {
+    msgEl.textContent = "❌ " + e.message;
   } finally {
     if (btn){ btn.disabled = false; btn.textContent = "⏹ End Trip (Complete)"; }
   }
@@ -1304,10 +1331,7 @@ function renderTripTable(){
     const dist = (t.odometer_start!=null && t.odometer_end!=null) ? (t.odometer_end - t.odometer_start).toFixed(1) : "";
     const dur = calcDurationHours(t), isNoLoad = t.no_load === true || t.no_load_reason;
     const exp = calcTotalExpense(t);
-    const photoLinks = [
-      t.airport_pass_url ? `<a href="${t.airport_pass_url}" target="_blank" download>🅿️</a>` : "",
-      t.weighment_url ? `<a href="${t.weighment_url}" target="_blank" download>⚖️</a>` : ""
-    ].filter(Boolean).join(" ") || "-";
+    const photoLinks = [fileLinks(t.airport_pass_url, "P"), fileLinks(t.weighment_url, "W")].filter(Boolean).join(" ") || "-";
     const canAction = canEdit && t.trip_status !== "cancelled";
     const destOrEmpty = isNoLoad ? (t.empty_from_location||"") : (t.destination_reached_place||"");
     const unloadOrReturn = isNoLoad ? (t.empty_return_time||t.unloading_time||"") : (t.unloading_time||"");
@@ -1534,8 +1558,8 @@ function renderExpensesReport(){
       <td>${t.holiday_amount ? "₹"+t.holiday_amount : "-"}</td>
       <td><b>₹${calcTotalExpense(t)}</b></td>
       <td style="font-size:.72rem">${changeText}</td>
-      <td>${photoLink(t.airport_pass_url, "Parking")}</td>
-      <td>${photoLink(t.weighment_url, "Weighment")}</td>
+      <td>${fileLinks(t.airport_pass_url, "Parking ") || "-"}</td>
+      <td>${fileLinks(t.weighment_url, "Weighment ") || "-"}</td>
     </tr>`;
   }).join("");
 }
